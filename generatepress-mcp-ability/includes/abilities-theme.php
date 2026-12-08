@@ -428,7 +428,7 @@ class Theme {
 					),
 					'output_schema'       => array(
 						'type'        => 'object',
-						'description' => 'Object with "key", "old" and "new".',
+						'description' => 'Object with "key", "old" and "new"; plus "sanitized": true when GP Premium\'s Customizer sanitiser changed the value before it was stored.',
 					),
 					'execute_callback'    => array( __CLASS__, 'cb_update_theme_mod' ),
 					'permission_callback' => array( Plugin::class, 'permission_theme_options' ),
@@ -879,16 +879,31 @@ class Theme {
 				return $result;
 			}
 		} else {
-			set_theme_mod( $key, (string) $input['value'] );
+			// Apply the sanitize_callback GP Premium registers for this
+			// setting in the Customizer: wp_kses_post for the Copyright text
+			// (printed unescaped in the footer, after do_shortcode), and
+			// sanitize_text_field for the font_* mods (generate_premium_
+			// sanitize_variants is sanitize_text_field for a string). Writing
+			// the value raw skipped them, so a <script> sent here was stored
+			// where the Customizer would have dropped it.
+			$raw   = (string) $input['value'];
+			$value = 'generate_copyright' === $key ? wp_kses_post( $raw ) : sanitize_text_field( $raw );
+			set_theme_mod( $key, $value );
+			$sanitized = $value !== $raw;
 		}
 
 		Plugin::flush_theme_css_cache();
 
-		return array(
+		$result = array(
 			'key' => $key,
 			'old' => $old,
 			'new' => self::read_theme_mod( $key ),
 		);
+		if ( ! empty( $sanitized ) ) {
+			// Tell the caller that what was stored is not what was sent.
+			$result['sanitized'] = true;
+		}
+		return $result;
 	}
 
 	public static function cb_export_customizer_settings( $input ) {
