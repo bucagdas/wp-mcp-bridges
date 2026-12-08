@@ -313,6 +313,7 @@ class Coupons {
 				return new \WP_Error( 'code_in_use', __( 'Another coupon already uses this code.', 'wc-mcp-ability' ) );
 			}
 			$updated['code'] = array( 'old' => $coupon->get_code() );
+			$old_code        = (string) $coupon->get_code( 'edit' );
 			$coupon->set_code( $code );
 		}
 
@@ -332,6 +333,10 @@ class Coupons {
 
 		$coupon->save();
 
+		if ( isset( $old_code ) && '' !== $old_code ) {
+			self::forget_code_lookup( $old_code );
+		}
+
 		$fresh = new \WC_Coupon( $coupon->get_id() );
 		foreach ( array_keys( $updated ) as $field ) {
 			$getter                  = 'code' === $field ? 'get_code' : 'get_' . self::FIELDS[ $field ];
@@ -342,6 +347,33 @@ class Coupons {
 			'id'      => $fresh->get_id(),
 			'updated' => $updated,
 		);
+	}
+
+	/**
+	 * Drop the cached code -> coupon id lookup of a coupon's previous code.
+	 *
+	 * WooCommerce (11.2+) clears that entry only when a coupon is deleted or
+	 * crosses the publish boundary. Renaming a published coupon does neither, so
+	 * with a persistent object cache the old code keeps resolving to the coupon,
+	 * and keeps being accepted at checkout, until the entry expires. WooCommerce
+	 * lists this as a known limitation in CouponCodeLookupInvalidator, and its own
+	 * REST API behaves the same way (measured on 11.3.1). The fix is WooCommerce's
+	 * own per-code invalidate(); on versions without that class the call is
+	 * skipped rather than guessing the older cache key format.
+	 *
+	 * @param string $code The code the coupon carried before this write.
+	 */
+	private static function forget_code_lookup( string $code ): void {
+		$class = 'Automattic\\WooCommerce\\Internal\\Caches\\CouponCodeLookupInvalidator';
+		if ( ! function_exists( 'wc_get_container' ) || ! class_exists( $class ) || ! method_exists( $class, 'invalidate' ) ) {
+			return;
+		}
+		try {
+			wc_get_container()->get( $class )->invalidate( $code );
+		} catch ( \Throwable $e ) {
+			// The rename itself succeeded; a missing cache helper must not turn it into an error.
+			unset( $e );
+		}
 	}
 
 	public static function cb_delete( $input ) {
