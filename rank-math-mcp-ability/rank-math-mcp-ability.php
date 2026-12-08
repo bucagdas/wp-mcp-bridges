@@ -3,7 +3,7 @@
  * Plugin Name: Rank Math MCP Ability
  * Plugin URI: https://github.com/bucagdas/wp-mcp-bridges/tree/main/rank-math-mcp-ability
  * Description: Full-coverage Rank Math SEO abilities for MCP. Per-post SEO metadata (core, robots, social, schema), settings, redirections, 404 monitor, sitemap tools, module toggling and analytics status.
- * Version: 2.2.2
+ * Version: 2.2.3
  * Requires at least: 7.0
  * Requires PHP: 8.0
  * Author: bucagdas
@@ -91,15 +91,55 @@ class Plugin {
 	);
 
 	/**
-	 * Toggleable Rank Math module ids (module dirs + ids seen in
-	 * rank_math_modules; "rich-snippet" = schema, "link-counter" = links).
+	 * Module ids Rank Math's module screen shows, as of 1.0.283: every
+	 * registered module whose Module::can_display() is true, i.e. all but the
+	 * "internal" ones (agent, database-tools, robots-txt, status,
+	 * version-control). "rich-snippet" = schema, "link-counter" = links.
+	 *
+	 * Used for the input schema's enum and as a fallback; at run time
+	 * module_ids() reads Rank Math's own registry instead. Until bridge 2.2.3
+	 * this list had "llms" (Rank Math's id is "llms-txt") and the internal
+	 * "robots-txt", and lacked amp, role-manager and the four Pro modules, so
+	 * get-status always reported llms-txt as off.
 	 */
 	const KNOWN_MODULES = array(
-		'404-monitor', 'acf', 'ai-visibility', 'analytics', 'bbpress',
+		'404-monitor', 'acf', 'ai-visibility', 'amp', 'analytics', 'bbpress',
 		'buddypress', 'content-ai', 'image-seo', 'instant-indexing',
-		'link-counter', 'llms', 'local-seo', 'redirections', 'rich-snippet',
-		'robots-txt', 'seo-analysis', 'sitemap', 'web-stories', 'woocommerce',
+		'link-counter', 'link-genius', 'llms-txt', 'local-seo', 'news-sitemap',
+		'podcast', 'redirections', 'rich-snippet', 'role-manager',
+		'seo-analysis', 'sitemap', 'video-sitemap', 'web-stories', 'woocommerce',
 	);
+
+	/**
+	 * Rank Math's registered Module objects keyed by id, or an empty array
+	 * when its module manager is not available.
+	 *
+	 * @return array<string, object>
+	 */
+	public static function registered_modules(): array {
+		if ( ! function_exists( 'rank_math' ) ) {
+			return array();
+		}
+		$rank_math = rank_math();
+		$manager   = is_object( $rank_math ) && isset( $rank_math->manager ) ? $rank_math->manager : null;
+		return is_object( $manager ) && isset( $manager->modules ) && is_array( $manager->modules ) ? $manager->modules : array();
+	}
+
+	/**
+	 * Ids of the modules Rank Math's module screen shows, read from Rank Math
+	 * itself; KNOWN_MODULES when that is not available.
+	 *
+	 * @return string[]
+	 */
+	public static function module_ids(): array {
+		$ids = array();
+		foreach ( self::registered_modules() as $id => $module ) {
+			if ( ! method_exists( $module, 'can_display' ) || $module->can_display() ) {
+				$ids[] = (string) $id;
+			}
+		}
+		return $ids ? $ids : self::KNOWN_MODULES;
+	}
 
 	public static function init(): void {
 		add_action( 'wp_abilities_api_categories_init', array( __CLASS__, 'register_category' ) );
