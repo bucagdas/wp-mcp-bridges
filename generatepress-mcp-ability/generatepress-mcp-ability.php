@@ -3,7 +3,7 @@
  * Plugin Name: GeneratePress MCP Ability
  * Plugin URI: https://github.com/bucagdas/wp-mcp-bridges/tree/main/generatepress-mcp-ability
  * Description: GeneratePress ecosystem abilities for MCP. Theme settings, GP Premium module status, GP Elements (full CRUD), GenerateBlocks settings, global styles (full CRUD) and Pro pattern libraries. Components are detected at runtime; abilities of missing components are simply not registered.
- * Version: 1.4.4
+ * Version: 1.4.5
  * Requires at least: 7.0
  * Requires PHP: 8.0
  * Author: bucagdas
@@ -467,7 +467,14 @@ class Plugin {
 		add_action( 'wp_abilities_api_categories_init', array( __CLASS__, 'register_category' ) );
 		add_action( 'wp_abilities_api_init', array( __CLASS__, 'register_abilities' ) );
 		add_action( 'admin_notices', array( __CLASS__, 'missing_components_notice' ) );
+		add_action( 'wp_ajax_' . self::NOTICE_DISMISS_ACTION, array( __CLASS__, 'ajax_dismiss_missing_notice' ) );
 	}
+
+	/** User meta key holding the dismissed missing-components fingerprint. */
+	const NOTICE_DISMISS_META = 'generatepress_mcp_dismissed_missing_notice';
+
+	/** admin-ajax action (and nonce action) that records a dismissal. */
+	const NOTICE_DISMISS_ACTION = 'generatepress_mcp_dismiss_missing_notice';
 
 	// ---------------------------------------------------------------------
 	// Component detection
@@ -634,12 +641,11 @@ class Plugin {
 	}
 
 	/**
-	 * One-line admin notice listing missing components (if any).
+	 * Names of the ecosystem components that are not loaded on this request.
+	 *
+	 * @return string[]
 	 */
-	public static function missing_components_notice(): void {
-		if ( ! current_user_can( 'manage_options' ) ) {
-			return;
-		}
+	public static function missing_components(): array {
 		$missing = array();
 		if ( ! self::has_theme() ) {
 			$missing[] = 'GeneratePress theme';
@@ -653,17 +659,89 @@ class Plugin {
 		if ( ! self::has_gb_pro() ) {
 			$missing[] = 'GenerateBlocks Pro';
 		}
+		return $missing;
+	}
+
+	/**
+	 * Fingerprint of a missing-components list. A dismissal is stored against
+	 * this value, so the notice comes back when the set of missing components
+	 * changes (for example GP Premium is deactivated after GB Pro's absence
+	 * was dismissed).
+	 *
+	 * @param string[] $missing
+	 */
+	public static function missing_components_fingerprint( array $missing ): string {
+		return md5( implode( '|', $missing ) );
+	}
+
+	/**
+	 * One-line, dismissible admin notice listing missing components (if any).
+	 * Dismissal is per user and lasts until the missing set changes.
+	 */
+	public static function missing_components_notice(): void {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			return;
+		}
+		self::render_missing_components_notice( self::missing_components() );
+	}
+
+	/**
+	 * @param string[] $missing
+	 */
+	public static function render_missing_components_notice( array $missing ): void {
 		if ( empty( $missing ) ) {
 			return;
 		}
+		$fingerprint = self::missing_components_fingerprint( $missing );
+		if ( get_user_meta( get_current_user_id(), self::NOTICE_DISMISS_META, true ) === $fingerprint ) {
+			return;
+		}
 		printf(
-			'<div class="notice notice-info"><p>%s</p></div>',
+			'<div class="notice notice-info is-dismissible" id="generatepress-mcp-missing-notice" data-fingerprint="%1$s" data-nonce="%2$s"><p>%3$s</p></div>',
+			esc_attr( $fingerprint ),
+			esc_attr( wp_create_nonce( self::NOTICE_DISMISS_ACTION ) ),
 			esc_html( sprintf(
 				/* translators: %s: comma-separated component names. */
 				__( 'GeneratePress MCP Ability: abilities for these missing components were not registered: %s.', 'generatepress-mcp-ability' ),
 				implode( ', ', $missing )
 			) )
 		);
+		// Core's common.js adds the close button and hides the notice; this
+		// only records the dismissal so it stays hidden on the next load.
+		?>
+		<script>
+		document.addEventListener( 'click', function ( event ) {
+			var button = event.target.closest( '#generatepress-mcp-missing-notice .notice-dismiss' );
+			if ( ! button || ! window.ajaxurl ) {
+				return;
+			}
+			var notice = button.closest( '#generatepress-mcp-missing-notice' );
+			var body = new URLSearchParams( {
+				action: <?php echo wp_json_encode( self::NOTICE_DISMISS_ACTION ); ?>,
+				_ajax_nonce: notice.dataset.nonce,
+				fingerprint: notice.dataset.fingerprint
+			} );
+			fetch( window.ajaxurl, { method: 'POST', credentials: 'same-origin', body: body } );
+		} );
+		</script>
+		<?php
+	}
+
+	/**
+	 * admin-ajax handler: remember that the current user dismissed the notice
+	 * for this exact set of missing components.
+	 */
+	public static function ajax_dismiss_missing_notice(): void {
+		check_ajax_referer( self::NOTICE_DISMISS_ACTION );
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_send_json_error( array( 'message' => 'Not allowed.' ), 403 );
+		}
+		$fingerprint = isset( $_POST['fingerprint'] ) ? sanitize_text_field( wp_unslash( $_POST['fingerprint'] ) ) : '';
+		if ( ! preg_match( '/^[a-f0-9]{32}$/', $fingerprint ) ) {
+			wp_send_json_error( array( 'message' => 'Invalid fingerprint.' ), 400 );
+		}
+		update_user_meta( get_current_user_id(), self::NOTICE_DISMISS_META, $fingerprint );
+		wp_send_json_success();
 	}
 
 	/**
