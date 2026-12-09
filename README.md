@@ -55,6 +55,7 @@ Each bridge:
 | [`generatepress-mcp-ability`](generatepress-mcp-ability/) | GeneratePress / GP Premium / GenerateBlocks (Pro) | 40 | Any subset of the above |
 | [`rank-math-mcp-ability`](rank-math-mcp-ability/) | Rank Math SEO | 24 | Rank Math SEO |
 | [`contact-form-7-mcp-ability`](contact-form-7-mcp-ability/) | Contact Form 7 | 19 | Contact Form 7 |
+| [`translatepress-mcp-ability`](translatepress-mcp-ability/) | TranslatePress | 8 | TranslatePress - Multilingual |
 
 Each bridge's own README has the full ability table, requirements, installation steps and a usage example.
 
