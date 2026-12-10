@@ -405,7 +405,7 @@ class Posts {
 			'wp-core-mcp/patch-post',
 			array(
 				'label'               => __( 'Find-and-replace within a post field', 'wp-core-mcp-ability' ),
-				'description'         => __( 'Replaces text within one field (title, content or excerpt) of a post, without resending the whole field — for surgical fixes to large pages where update-post would require transmitting the entire content. dry_run and confirm are REQUIRED on every call — there is no default. Call once with dry_run: true first: it reports match_count and a ~80-character context snippet per match, and never writes. On a real write (dry_run: false, confirm: true), resolve which match(es) to touch via occurrence: omit it when "find" is unique (auto-resolves to that one); otherwise pass "first", "all", or a 1-based integer — an ambiguous multi-match call with occurrence omitted is refused. Pass expected_count to refuse the write outright if the live match count no longer equals what an earlier dry_run reported (guards against the content having changed since). find is a literal substring by default; set regex: true to match it as a PCRE pattern (no delimiters — wrapped internally; backreferences in replace are NOT supported, replace is always literal). Every write verifies, before returning, that everything outside the matched span(s) is byte-for-byte unchanged (old_hash/new_hash sha256 + integrity_verified), and is rejected with a concurrent_modification error if the post was modified by anything else between this call\'s read and write. When field is "content", a patch that would desynchronize a Gutenberg block\'s JSON attributes from its rendered HTML (as flagged by another installed bridge — see force_unsynced_blocks) is refused with the specific block/attribute named; a dry_run call reports the same as a non-blocking warning.', 'wp-core-mcp-ability' ),
+				'description'         => __( 'Replaces text within one field (title, content or excerpt) of a post, without resending the whole field — for surgical fixes to large pages where update-post would require transmitting the entire content. dry_run and confirm are REQUIRED on every call — there is no default. Call once with dry_run: true first: it reports match_count and a ~80-character context snippet per match, and never writes. On a real write (dry_run: false, confirm: true), resolve which match(es) to touch via occurrence: omit it when "find" is unique (auto-resolves to that one); otherwise pass "first", "all", or a 1-based integer — an ambiguous multi-match call with occurrence omitted is refused. Pass expected_count to refuse the write outright if the live match count no longer equals what an earlier dry_run reported (guards against the content having changed since). find is a literal substring by default; set regex: true to match it as a PCRE pattern (no delimiters — wrapped internally; backreferences in replace are NOT supported, replace is always literal). To patch inside a block comment\'s attribute JSON (CSS variables, &, <, >), pass block_attribute_escapes: true and write find/replace in plain form; the bridge applies WordPress\'s stored escaping. Every write verifies, before returning, that everything outside the matched span(s) is byte-for-byte unchanged (old_hash/new_hash sha256 + integrity_verified), and is rejected with a concurrent_modification error if the post was modified by anything else between this call\'s read and write. When field is "content", a patch that would desynchronize a Gutenberg block\'s JSON attributes from its rendered HTML (as flagged by another installed bridge — see force_unsynced_blocks) is refused with the specific block/attribute named; a dry_run call reports the same as a non-blocking warning.', 'wp-core-mcp-ability' ),
 				'category'            => Plugin::CATEGORY,
 				'input_schema'        => array(
 					'type'                 => 'object',
@@ -459,6 +459,11 @@ class Posts {
 							'type'        => 'boolean',
 							'default'     => false,
 							'description' => 'When field is "content" and the result would leave a Gutenberg block\'s JSON attributes and rendered HTML disagreeing (as reported by another installed bridge, e.g. a GenerateBlocks media block\'s src), the write is refused by default. Pass true to write anyway when the mismatch is intentional. In dry_run, a detected mismatch is reported as a warning regardless of this flag (never blocks dry_run).',
+						),
+						'block_attribute_escapes' => array(
+							'type'        => 'boolean',
+							'default'     => false,
+							'description' => 'true = write find and replace in plain form (e.g. "color":"var(--base)") and let the bridge apply the escaping WordPress uses for block attribute JSON inside <!-- wp:... --> comments before matching: "--" becomes \\u002d\\u002d, < \\u003c, > \\u003e, & \\u0026, \\" \\u0022. Use it when find/replace lies inside a block comment\'s attribute JSON: many tool-call layers cannot pass a literal "\\u002d" through reliably. Applied to the whole of find and replace, so keep both inside the attribute JSON. Not combinable with regex.',
 						),
 					),
 					'required'             => array( 'id', 'find', 'confirm', 'dry_run' ),
@@ -1012,6 +1017,39 @@ class Posts {
 	 *
 	 * @return array|\WP_Error
 	 */
+	/**
+	 * Applies the escaping WordPress uses for block attribute JSON in
+	 * <!-- wp:... --> comments: core's serialize_block_attributes() and
+	 * the block editor's serializeAttributes() run the same five
+	 * replacements, in this order, so a plain-form string encoded here
+	 * matches what the editor stored byte for byte.
+	 *
+	 * Exists because tool-call layers between an agent and the MCP
+	 * adapter do not carry a literal "\u002d" through reliably (measured
+	 * 2026-12-10: the same argument arrived once as the six-character
+	 * escape and once decoded to "-"), so an agent cannot type the
+	 * stored form itself.
+	 */
+	private static function encode_block_attribute_escapes( string $text ): string {
+		$text = preg_replace( '/--/', '\\u002d\\u002d', $text );
+		$text = preg_replace( '/</', '\\u003c', $text );
+		$text = preg_replace( '/>/', '\\u003e', $text );
+		$text = preg_replace( '/&/', '\\u0026', $text );
+		return preg_replace( '/\\\\"/', '\\u0022', $text );
+	}
+
+	/**
+	 * Cheap check for the dry_run hint: the field holds escaped block
+	 * attribute JSON and find contains a character that would have been
+	 * escaped there.
+	 */
+	private static function looks_like_escaped_block_attributes( string $text, string $find ): bool {
+		if ( false === strpos( $text, '<!-- wp:' ) || ! preg_match( '/\\\\u00(2d|3c|3e|26|22)/', $text ) ) {
+			return false;
+		}
+		return false !== strpos( $find, '--' ) || 1 === preg_match( '/[<>&]/', $find );
+	}
+
 	private static function find_matches( string $text, string $find, bool $regex ) {
 		if ( ! $regex ) {
 			$matches     = array();
@@ -1172,6 +1210,15 @@ class Posts {
 		$replace = isset( $input['replace'] ) ? (string) $input['replace'] : '';
 		$dry_run = (bool) $input['dry_run'];
 
+		$escapes = ! empty( $input['block_attribute_escapes'] );
+		if ( $escapes ) {
+			if ( $regex ) {
+				return new \WP_Error( 'invalid_combination', __( 'block_attribute_escapes cannot be combined with regex: true. Use a literal find.', 'wp-core-mcp-ability' ) );
+			}
+			$find    = self::encode_block_attribute_escapes( $find );
+			$replace = self::encode_block_attribute_escapes( $replace );
+		}
+
 		$matches = self::find_matches( $current, $find, $regex );
 		if ( is_wp_error( $matches ) ) {
 			return $matches;
@@ -1192,6 +1239,11 @@ class Posts {
 				'match_count' => $count,
 				'matches'     => $report,
 			);
+			if ( $escapes ) {
+				$response['encoded_find'] = $find;
+			} elseif ( 0 === $count && ! $regex && self::looks_like_escaped_block_attributes( $current, $find ) ) {
+				$response['hint'] = __( 'No match, but this field stores block attribute JSON with \\u00XX escapes and find contains a character WordPress escapes there (--, <, >, &). If find was meant to match inside a <!-- wp:... --> comment, retry with block_attribute_escapes: true and write find in plain form.', 'wp-core-mcp-ability' );
+			}
 			// Best-effort preview: only possible when occurrence resolution
 			// isn't ambiguous (single match, or occurrence already given
 			// alongside dry_run) — see try_resolve_occurrence_for_preview().
