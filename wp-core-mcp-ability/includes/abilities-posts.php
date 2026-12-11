@@ -497,10 +497,53 @@ class Posts {
 		return 'post';
 	}
 
-	public static function permission_read( $input = null ): bool {
+	/**
+	 * Explains why a post or post type is out of this bridge's scope,
+	 * instead of letting the permission callback return a bare false that
+	 * the MCP adapter reports as "Permission denied" (reported from a
+	 * live site: get-post on a WPCode snippet). Only callers who can edit
+	 * posts at all get the explanation; anyone else still gets false, so
+	 * the reason never tells an outsider what exists.
+	 *
+	 * @param \WP_Post|null $post      The post, when an id was given.
+	 * @param string        $post_type The post type, when no post exists.
+	 * @return \WP_Error|null Null when the target is in scope.
+	 */
+	private static function scope_error( $post, string $post_type = '' ) {
+		if ( $post instanceof \WP_Post ) {
+			$post_type = $post->post_type;
+		} elseif ( '' === $post_type ) {
+			return current_user_can( 'edit_posts' )
+				? new \WP_Error( 'post_not_found', __( 'No post exists with the given ID.', 'wp-core-mcp-ability' ) )
+				: null;
+		}
+		if ( Plugin::is_allowed_post_type( $post_type ) ) {
+			return null;
+		}
+		if ( ! current_user_can( 'edit_posts' ) ) {
+			return null;
+		}
+		if ( ! post_type_exists( $post_type ) ) {
+			return new \WP_Error(
+				'invalid_post_type',
+				/* translators: %s: post type */
+				sprintf( __( 'Post type "%s" is not registered on this site.', 'wp-core-mcp-ability' ), $post_type )
+			);
+		}
+		return new \WP_Error(
+			'unsupported_post_type',
+			sprintf(
+				/* translators: %s: post type */
+				__( 'Post type "%s" is outside this bridge\'s scope: it handles public or REST-enabled content types only, and leaves internal types (revisions, templates, navigation, reusable blocks, and plugin-private types such as code snippets) to their own tools. Use the owning plugin\'s abilities or wp-admin for it.', 'wp-core-mcp-ability' ),
+				$post_type
+			)
+		);
+	}
+
+	public static function permission_read( $input = null ) {
 		$post_type = self::post_type_of_input( $input );
 		if ( ! Plugin::is_allowed_post_type( $post_type ) ) {
-			return false;
+			return self::scope_error( null, $post_type ) ?? false;
 		}
 		$obj = get_post_type_object( $post_type );
 		return current_user_can( $obj->cap->edit_posts );
@@ -513,7 +556,7 @@ class Posts {
 		}
 		$post = get_post( $id );
 		if ( ! $post || ! Plugin::is_allowed_post_type( $post->post_type ) ) {
-			return false;
+			return self::scope_error( $post ) ?? false;
 		}
 		return current_user_can( 'read_post', $id ) || current_user_can( 'edit_post', $id );
 	}
@@ -534,10 +577,10 @@ class Posts {
 	 */
 	const ELEVATED_STATUSES = array( 'publish', 'private', 'future' );
 
-	public static function permission_create( $input = null ): bool {
+	public static function permission_create( $input = null ) {
 		$post_type = self::post_type_of_input( $input );
 		if ( ! Plugin::is_allowed_post_type( $post_type ) ) {
-			return false;
+			return self::scope_error( null, $post_type ) ?? false;
 		}
 		$obj = get_post_type_object( $post_type );
 		if ( ! current_user_can( $obj->cap->create_posts ?? $obj->cap->edit_posts ) ) {
@@ -554,6 +597,10 @@ class Posts {
 		if ( is_wp_error( $id ) ) {
 			return $id;
 		}
+		$post = get_post( $id );
+		if ( ! $post || ! Plugin::is_allowed_post_type( $post->post_type ) ) {
+			return self::scope_error( $post ) ?? false;
+		}
 		if ( ! current_user_can( 'edit_post', $id ) ) {
 			return false;
 		}
@@ -567,6 +614,10 @@ class Posts {
 		$id = Plugin::resolve_id( $input );
 		if ( is_wp_error( $id ) ) {
 			return $id;
+		}
+		$post = get_post( $id );
+		if ( ! $post || ! Plugin::is_allowed_post_type( $post->post_type ) ) {
+			return self::scope_error( $post ) ?? false;
 		}
 		return current_user_can( 'delete_post', $id );
 	}
