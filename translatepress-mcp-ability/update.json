@@ -1,16 +1,16 @@
 {
     "name": "TranslatePress MCP Ability",
     "slug": "translatepress-mcp-ability",
-    "version": "0.3.0",
+    "version": "0.4.0",
     "author": "bucagdas",
     "homepage": "https://github.com/bucagdas/wp-mcp-bridges/tree/main/translatepress-mcp-ability",
     "requires": "7.0",
     "tested": "7.2",
     "requires_php": "8.0",
-    "download_url": "https://github.com/bucagdas/wp-mcp-bridges/releases/download/translatepress-mcp-ability-v0.3.0/translatepress-mcp-ability.zip",
-    "last_updated": "2026-12-11 08:11:57",
+    "download_url": "https://github.com/bucagdas/wp-mcp-bridges/releases/download/translatepress-mcp-ability-v0.4.0/translatepress-mcp-ability.zip",
+    "last_updated": "2026-12-11 10:36:10",
     "sections": {
-        "description": "TranslatePress abilities for MCP. Status, settings, language URLs and hreflang, translation coverage per language and per post, translation search, gettext translations, saving page-string translations the way the TranslatePress editor does, and scanning a page so TranslatePress registers its new strings.",
-        "changelog": "<h4>0.3.0</h4><ul><li>New scan-page-strings: makes TranslatePress register a page's new strings in a language so they can be translated with save-translations right away. Takes a post id or a path on the site.</li><li>Tested with TranslatePress 3.4.2.</li></ul><h4>0.2.0</h4><ul><li>First public release.</li><li>Read: status, settings, language URLs and hreflang, translation coverage, post strings, translation search, gettext strings.</li><li>Write: save-translations saves page-string translations the way the TranslatePress editor does (dry run by default, confirm, {old, new} per string).</li></ul>"
+        "description": "TranslatePress abilities for MCP. Status, settings, language URLs and hreflang, translation coverage per language and per post, translation search, gettext translations, saving page-string and theme/plugin string translations the way the TranslatePress editor does, and scanning a page so TranslatePress registers its new strings.",
+        "changelog": "<h4>0.4.0</h4><ul><li>New: save-gettext-translations - translate theme and plugin interface strings the way TranslatePress's translation editor saves them. Dry run by default, confirm to write, {old, new} per string.</li></ul><h4>0.3.0</h4><ul><li>New scan-page-strings: makes TranslatePress register a page's new strings in a language so they can be translated with save-translations right away. Takes a post id or a path on the site.</li><li>Tested with TranslatePress 3.4.2.</li></ul><h4>0.2.0</h4><ul><li>First public release.</li><li>Read: status, settings, language URLs and hreflang, translation coverage, post strings, translation search, gettext strings.</li><li>Write: save-translations saves page-string translations the way the TranslatePress editor does (dry run by default, confirm, {old, new} per string).</li></ul>"
     }
 }
