@@ -8,7 +8,7 @@
 **Current version: 0.4.0** (10 abilities) — [Download zip](https://github.com/bucagdas/wp-mcp-bridges/releases/download/translatepress-mcp-ability-v0.4.0/translatepress-mcp-ability.zip) · [Changelog](https://github.com/bucagdas/wp-mcp-bridges/releases/tag/translatepress-mcp-ability-v0.4.0)
 <!-- VERSION-LINE:END -->
 
-A WordPress plugin that exposes TranslatePress to AI agents as **MCP tools**, built on the [WordPress Abilities API](https://developer.wordpress.org/apis/abilities-api/). It registers 8 abilities — languages and settings, language URLs and the exact hreflang links, translation coverage per language and per post, translation search, theme/plugin (gettext) strings, and saving page-string translations — and marks them public so the [WordPress MCP Adapter](https://github.com/WordPress/mcp-adapter) surfaces them to AI clients such as Claude.
+A WordPress plugin that exposes TranslatePress to AI agents as **MCP tools**, built on the [WordPress Abilities API](https://developer.wordpress.org/apis/abilities-api/). It registers 10 abilities — languages and settings, language URLs and the exact hreflang links, translation coverage per language and per post, translation search, theme/plugin (gettext) strings, scanning a page's strings, and saving page-string and gettext translations — and marks them public so the [WordPress MCP Adapter](https://github.com/WordPress/mcp-adapter) surfaces them to AI clients such as Claude.
 
 The abilities also register on the core Abilities REST API (`/wp-json/wp-abilities/v1/`), so you can call them over plain HTTP with an application password.
 
@@ -105,17 +105,19 @@ curl -u 'USER:APP_PASSWORD' \
 | `list-post-translations` | read-only | The strings of one post with their translation and state in one language. |
 | `search-translations` | read-only | Substring search in originals and translations. |
 | `list-gettext-translations` | read-only | Theme and plugin interface strings and their translations. |
+| `scan-page-strings` | write | Makes TranslatePress register the strings of one page in a translation language by requesting the page's translated URL from the site itself as a logged-out visitor, and lists the strings that appeared. Takes a post `id` or a path on the site, never a full URL. |
 | `save-translations` | write | Save translations of page strings in one language, the way TranslatePress's translation editor saves them. Dry run by default; writing needs `confirm: true`. Creates rows for strings not yet seen in the language. |
+| `save-gettext-translations` | write | Save translations of theme and plugin interface strings, the way TranslatePress's translation editor saves them. Rows are named by id with an `expected_original` guard; the default language is allowed. Dry run by default; writing needs `confirm: true`. |
 
-`save-translations` reads every string back after saving and returns `{old, new}`; writing the `old` values back undoes a change. TranslatePress does not purge page caches when translations change, so the ability returns the IDs of the posts that contain the saved strings for purging.
+`save-translations` and `save-gettext-translations` read every string back after saving and return `{old, new}`; writing the `old` values back undoes a change. TranslatePress does not purge page caches when translations change, so the ability returns the IDs of the posts that contain the saved strings for purging.
 
-TranslatePress records a page's strings only after the page has been viewed in a translation language; pages never viewed in a language show as not scanned.
+TranslatePress records a page's strings only after the page has been viewed in a translation language; pages never viewed in a language show as not scanned. Use `scan-page-strings` before `save-translations` when a page's new text is not in the dictionary yet.
 
 ## Tested versions
 
-- WordPress: 7.1.5
-- TranslatePress - Multilingual: 3.4.1
-- WordPress MCP Adapter: 0.7.2
+- WordPress: 7.2
+- TranslatePress - Multilingual: 3.4.2
+- WordPress MCP Adapter: 0.7.3
 
 ## License
 
