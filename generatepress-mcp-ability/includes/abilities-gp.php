@@ -165,18 +165,22 @@ class GP {
 				'generatepress-mcp/get-gp-element',
 				array(
 					'label'               => __( 'Get a GP Element', 'generatepress-mcp-ability' ),
-					'description'         => __( 'Returns the full detail of one GP Element: title, type, status, content, display/exclude/user conditions and internal notes.', 'generatepress-mcp-ability' ),
+					'description'         => __( 'Returns the full detail of one GP Element: title, type, status, content, display/exclude/user conditions and internal notes. Provide id (element_id is accepted as a deprecated alias). Type-specific settings are returned only for the type that uses them: layout_settings for a layout element, header_settings for a header element, block_settings (only the settings its block_type reads) for a block element, custom_hook for hook and block elements; the others are null.', 'generatepress-mcp-ability' ),
 					'category'            => Plugin::CATEGORY,
 					'input_schema'        => array(
-						'type'                 => 'object',
+						'type'                 => array( 'object', 'null' ),
 						'properties'           => array(
+							'id'         => array(
+								'type'        => 'integer',
+								'minimum'     => 1,
+								'description' => 'ID of the gp_elements post. Preferred over element_id.',
+							),
 							'element_id' => array(
 								'type'        => 'integer',
 								'minimum'     => 1,
-								'description' => 'ID of the gp_elements post.',
+								'description' => 'Deprecated alias for id, kept for backward compatibility. Use id instead.',
 							),
 						),
-						'required'             => array( 'element_id' ),
 						'additionalProperties' => false,
 					),
 					'output_schema'       => array(
@@ -184,7 +188,7 @@ class GP {
 						'description' => 'Element detail: id, title, type, status, content, conditions, hook_name, hook_priority, notes.',
 					),
 					'execute_callback'    => array( __CLASS__, 'cb_get_gp_element' ),
-					'permission_callback' => array( Plugin::class, 'permission_gp_elements' ),
+					'permission_callback' => array( Plugin::class, 'permission_gp_element_read' ),
 					'meta'                => Plugin::meta( true, false, true ),
 				)
 			);
@@ -193,23 +197,32 @@ class GP {
 				'generatepress-mcp/update-gp-element-status',
 				array(
 					'label'               => __( 'Update GP Element status', 'generatepress-mcp-ability' ),
-					'description'         => __( 'Publishes or drafts one GP Element. Drafting an element disables it on the site without deleting it. Publishing additionally requires the publish_post capability for this post (WordPress silently downgrades an unauthorized publish to "pending" rather than erroring; this ability detects that and returns an error naming the missing capability instead). Returns the old and new status, read back after the write.', 'generatepress-mcp-ability' ),
+					'description'         => __( 'Publishes or drafts one GP Element. Requires confirm: true, since the change goes live on every page the element\'s display rules match. Provide id (element_id is accepted as a deprecated alias). Drafting an element disables it on the site without deleting it. Publishing additionally requires the publish_post capability for this post (WordPress silently downgrades an unauthorized publish to "pending" rather than erroring; this ability detects that and returns an error naming the missing capability instead). Returns the old and new status, read back after the write.', 'generatepress-mcp-ability' ),
 					'category'            => Plugin::CATEGORY,
 					'input_schema'        => array(
 						'type'                 => 'object',
 						'properties'           => array(
+							'id'         => array(
+								'type'        => 'integer',
+								'minimum'     => 1,
+								'description' => 'ID of the gp_elements post. Preferred over element_id.',
+							),
 							'element_id' => array(
 								'type'        => 'integer',
 								'minimum'     => 1,
-								'description' => 'ID of the gp_elements post.',
+								'description' => 'Deprecated alias for id, kept for backward compatibility. Use id instead.',
 							),
 							'status'     => array(
 								'type'        => 'string',
 								'enum'        => array( 'publish', 'draft' ),
 								'description' => 'New status.',
 							),
+							'confirm'    => array(
+								'type'        => 'boolean',
+								'description' => 'Must be true. Publishing or drafting an element adds it to or removes it from every page its display rules match.',
+							),
 						),
-						'required'             => array( 'element_id', 'status' ),
+						'required'             => array( 'status', 'confirm' ),
 						'additionalProperties' => false,
 					),
 					'output_schema'       => array(
@@ -226,15 +239,20 @@ class GP {
 				'generatepress-mcp/delete-gp-element',
 				array(
 					'label'               => __( 'Delete a GP Element', 'generatepress-mcp-ability' ),
-					'description'         => __( 'Deletes one GP Element. Requires confirm: true. By default the element is moved to trash; set force: true to delete permanently. This is destructive and cannot be undone when forced.', 'generatepress-mcp-ability' ),
+					'description'         => __( 'Deletes one GP Element. Provide id (element_id is accepted as a deprecated alias). Requires confirm: true. By default the element is moved to trash; set force: true to delete permanently. This is destructive and cannot be undone when forced.', 'generatepress-mcp-ability' ),
 					'category'            => Plugin::CATEGORY,
 					'input_schema'        => array(
 						'type'                 => 'object',
 						'properties'           => array(
+							'id'         => array(
+								'type'        => 'integer',
+								'minimum'     => 1,
+								'description' => 'ID of the gp_elements post. Preferred over element_id.',
+							),
 							'element_id' => array(
 								'type'        => 'integer',
 								'minimum'     => 1,
-								'description' => 'ID of the gp_elements post.',
+								'description' => 'Deprecated alias for id, kept for backward compatibility. Use id instead.',
 							),
 							'confirm'    => array(
 								'type'        => 'boolean',
@@ -246,7 +264,7 @@ class GP {
 								'description' => 'true = delete permanently, false (default) = move to trash.',
 							),
 						),
-						'required'             => array( 'element_id', 'confirm' ),
+						'required'             => array( 'confirm' ),
 						'additionalProperties' => false,
 					),
 					'output_schema'       => array(
@@ -263,7 +281,7 @@ class GP {
 				'generatepress-mcp/create-gp-element',
 				array(
 					'label'               => __( 'Create a GP Element', 'generatepress-mcp-ability' ),
-					'description'         => __( 'Creates a new GP Premium Element. type is required (hook, layout, header or block); title and content are recommended. For type "hook", hook_name is required and hook_priority is optional (default 10); display_conditions defaults to the entire site if omitted, since an element with no display rule never renders anywhere. Content is validated before saving: block-comment markup must parse as valid blocks. If the acting user has unfiltered_html, raw content is accepted as-is (same as wp-admin); otherwise it must pass kses (extended with a safe inline-SVG tag/attribute whitelist — script/foreignObject/event-handler attributes stay rejected). Set dry_run: true to run validation only, without creating anything: on dry_run, invalid content never errors — it returns {dry_run:true, valid:false, reason} where reason names exactly what sanitization would change (which tag(s) were dropped entirely, which attribute(s) were dropped from which tag, or the first differing character), not just "content changed". A real (non-dry_run) write with invalid content still fails with that same detail in the error message. New elements default to status "draft"; creating directly with status "publish" additionally requires the publish_posts capability (checked before creation — gp_elements has no post ID yet at this point, so this is the site-wide capability rather than the per-post one update-gp-element-status uses). For type "block", block_type selects which theme hook the element renders on (site-header, site-footer, page-hero, content-template, loop-template, post-meta-template, the navigation/sidebar templates, or search-modal) — a block element saved without it is stored but never rendered anywhere. For type "layout", layout_settings carries the layout overrides (sidebar_layout, footer_widgets, content_area, content_width and the eight disable_* toggles); omit a setting to leave it inheriting the site default, and note that footer_widgets here spells "none" as "no-widgets" (the per-post update-post-layout verb uses "0" for the theme\'s own meta — different vocabulary, same idea). Passing block_type on a non-block element, or layout_settings on a non-layout one, is refused rather than silently ignored, since GP Premium would never read it. Permission follows GP Premium\'s own Elements admin screen: the generate_elements_admin_menu_capability filter (default manage_options), honored as the site configures it. Never sets the PHP-execution hook flag — that remains a wp-admin-only, code-writing operation outside this bridge\'s scope.', 'generatepress-mcp-ability' ),
+					'description'         => __( 'Creates a new GP Premium Element. type is required (hook, layout, header or block); title and content are recommended. For type "hook", hook_name is required and hook_priority is optional (default 10); display_conditions defaults to the entire site if omitted, since an element with no display rule never renders anywhere. Content is validated before saving: block-comment markup must parse as valid blocks. If the acting user has unfiltered_html, raw content is accepted as-is (same as wp-admin); otherwise it must pass kses (extended with a safe inline-SVG tag/attribute whitelist — script/foreignObject/event-handler attributes stay rejected). Set dry_run: true to run validation only, without creating anything: on dry_run, invalid content never errors — it returns {dry_run:true, valid:false, reason} where reason names exactly what sanitization would change (which tag(s) were dropped entirely, which attribute(s) were dropped from which tag, or the first differing character), not just "content changed". A real (non-dry_run) write with invalid content still fails with that same detail in the error message. New elements default to status "draft"; creating directly with status "publish" additionally requires the publish_posts capability (checked before creation — gp_elements has no post ID yet at this point, so this is the site-wide capability rather than the per-post one update-gp-element-status uses). For type "block", block_type selects which theme hook the element renders on (site-header, site-footer, page-hero, content-template, loop-template, post-meta-template, the navigation/sidebar templates, or search-modal) — a block element saved without it is stored but never rendered anywhere. For type "layout", layout_settings carries the layout overrides (sidebar_layout, footer_widgets, content_area, content_width and the eight disable_* toggles); omit a setting to leave it inheriting the site default, and note that footer_widgets here spells "none" as "no-widgets" (the per-post update-post-layout verb uses "0" for the theme\'s own meta — different vocabulary, same idea). For type "block", block_settings carries the per-block-type options GP Premium shows in the block element sidebar (for a page-hero: disable_title, disable_featured_image, disable_primary_post_meta; post meta, navigation and content-template options for those block types). custom_hook sets the hook name used when hook_name is "custom" (hook and block elements). Passing block_type or block_settings on a non-block element, a block setting its block_type never reads, or layout_settings on a non-layout one, is refused rather than silently ignored, since GP Premium would never read it. Permission follows GP Premium\'s own Elements admin screen: the generate_elements_admin_menu_capability filter (default manage_options), honored as the site configures it. Never sets the PHP-execution hook flag — that remains a wp-admin-only, code-writing operation outside this bridge\'s scope.', 'generatepress-mcp-ability' ),
 					'category'            => Plugin::CATEGORY,
 					'input_schema'        => array(
 						'type'                 => 'object',
@@ -296,6 +314,8 @@ class GP {
 								'description' => 'Block sub-type (type "block" only) — decides which theme hook the element renders on. Without it a block element is stored but never rendered.',
 							),
 							'layout_settings'     => self::layout_settings_schema(),
+							'block_settings'      => self::block_settings_schema(),
+							'custom_hook'         => self::custom_hook_schema(),
 							'header_settings'     => self::header_settings_schema(),
 							'editor_width'        => array(
 								'type'        => array( 'integer', 'null' ),
@@ -355,15 +375,20 @@ class GP {
 				'generatepress-mcp/update-gp-element',
 				array(
 					'label'               => __( 'Update a GP Element', 'generatepress-mcp-ability' ),
-					'description'         => __( 'Updates one or more fields of an existing GP Element: title, content, hook_name, hook_priority, block_type, layout_settings, display/exclude/user conditions, internal_notes. At least one field is required. Content is validated the same way as create-gp-element (kses against a safe whitelist, unfiltered_html accounts bypass it); set dry_run: true to validate without saving — on dry_run, invalid content never errors, it returns {dry_run:true, valid:false, reason} naming exactly what would change (dropped tag(s)/attribute(s), or the first differing character). This can overwrite an element\'s working configuration, so no confirm gate — instead every call reads back and returns {old,new} per changed field so the effect is always visible. block_type (block elements) and layout_settings (layout elements) are editable here too — passing either on an element of the wrong type is refused rather than silently ignored, since GP Premium would never read it. Within layout_settings, omitting a key leaves it untouched, while sending an empty string / 0 / false clears the override so the element inherits the site default again. Permission follows GP Premium\'s own Elements admin screen: the generate_elements_admin_menu_capability filter (default manage_options). Never touches the PHP-execution hook flag.', 'generatepress-mcp-ability' ),
+					'description'         => __( 'Updates one or more fields of an existing GP Element: title, content, hook_name, hook_priority, block_type, layout_settings, display/exclude/user conditions, internal_notes. At least one field is required. Content is validated the same way as create-gp-element (kses against a safe whitelist, unfiltered_html accounts bypass it); set dry_run: true to validate without saving — on dry_run, invalid content never errors, it returns {dry_run:true, valid:false, reason} naming exactly what would change (dropped tag(s)/attribute(s), or the first differing character). This can overwrite an element\'s working configuration, so no confirm gate — instead every call reads back and returns {old,new} per changed field so the effect is always visible. Provide id (element_id is accepted as a deprecated alias). block_type (block elements), block_settings (block elements; each setting only on the block_type GP reads it for, e.g. disable_title on a page-hero), custom_hook (hook and block elements) and layout_settings (layout elements) are editable here too — passing either on an element of the wrong type is refused rather than silently ignored, since GP Premium would never read it. Within layout_settings, omitting a key leaves it untouched, while sending an empty string / 0 / false clears the override so the element inherits the site default again. Permission follows GP Premium\'s own Elements admin screen: the generate_elements_admin_menu_capability filter (default manage_options). Never touches the PHP-execution hook flag.', 'generatepress-mcp-ability' ),
 					'category'            => Plugin::CATEGORY,
 					'input_schema'        => array(
-						'type'                 => 'object',
+						'type'                 => array( 'object', 'null' ),
 						'properties'           => array(
-							'element_id'          => array(
+							'id'         => array(
 								'type'        => 'integer',
 								'minimum'     => 1,
-								'description' => 'ID of the gp_elements post.',
+								'description' => 'ID of the gp_elements post. Preferred over element_id.',
+							),
+							'element_id' => array(
+								'type'        => 'integer',
+								'minimum'     => 1,
+								'description' => 'Deprecated alias for id, kept for backward compatibility. Use id instead.',
 							),
 							'title'               => array( 'type' => 'string' ),
 							'content'             => array( 'type' => 'string' ),
@@ -375,6 +400,8 @@ class GP {
 								'description' => 'Block sub-type (type "block" only) — which theme hook the element renders on.',
 							),
 							'layout_settings'     => self::layout_settings_schema(),
+							'block_settings'      => self::block_settings_schema(),
+							'custom_hook'         => self::custom_hook_schema(),
 							'header_settings'     => self::header_settings_schema(),
 							'editor_width'        => array(
 								'type'        => array( 'integer', 'null' ),
@@ -399,7 +426,6 @@ class GP {
 								'description' => 'true = validate content only, save nothing.',
 							),
 						),
-						'required'             => array( 'element_id' ),
 						'additionalProperties' => false,
 					),
 					'output_schema'       => array(
@@ -758,6 +784,18 @@ class GP {
 	 *      rejected rather than silently stripped.
 	 * Returns true when valid, or a WP_Error describing what failed.
 	 */
+	/**
+	 * Resolves the element id from input (id, or the deprecated
+	 * element_id) and loads the element.
+	 */
+	private static function get_element_post_from_input( $input ) {
+		$id = Plugin::resolve_element_id( $input );
+		if ( is_wp_error( $id ) ) {
+			return $id;
+		}
+		return self::get_element_post( $id );
+	}
+
 	private static function get_element_post( int $element_id ) {
 		if ( ! post_type_exists( 'gp_elements' ) ) {
 			return new \WP_Error(
@@ -1010,7 +1048,7 @@ class GP {
 	 * changing nothing — the same silent-no-op failure mode as the
 	 * page_header option bug (docs/KOPRU-EKSIKLERI.md madde 13).
 	 */
-	private static function validate_type_scoped_fields( string $type, $input ) {
+	private static function validate_type_scoped_fields( string $type, $input, int $post_id = 0 ) {
 		if ( isset( $input['block_type'] ) && 'block' !== $type ) {
 			return new \WP_Error(
 				'block_type_not_applicable',
@@ -1051,7 +1089,215 @@ class GP {
 				)
 			);
 		}
+		if ( isset( $input['block_settings'] ) ) {
+			if ( 'block' !== $type ) {
+				return new \WP_Error(
+					'block_settings_not_applicable',
+					sprintf(
+						/* translators: %s: the element's actual type */
+						__( 'block_settings only applies to a "block" element, but this one is "%s". For a layout element use layout_settings (e.g. disable_content_title).', 'generatepress-mcp-ability' ),
+						$type
+					)
+				);
+			}
+			$block_type = isset( $input['block_type'] ) ? (string) $input['block_type'] : ( $post_id ? (string) get_post_meta( $post_id, '_generate_block_type', true ) : '' );
+			foreach ( array_keys( (array) $input['block_settings'] ) as $key ) {
+				if ( ! isset( Plugin::GP_ELEMENT_BLOCK_FIELDS[ $key ] ) ) {
+					continue; // The schema rejects unknown keys.
+				}
+				$types = Plugin::GP_ELEMENT_BLOCK_FIELDS[ $key ][2];
+				if ( ! in_array( $block_type, $types, true ) ) {
+					return new \WP_Error(
+						'block_setting_not_applicable',
+						sprintf(
+							/* translators: 1: setting name, 2: block types that read it, 3: this element's block type */
+							__( 'block_settings.%1$s is only read by GP Premium for block_type %2$s, but this element\'s block_type is "%3$s". Setting it would change nothing.', 'generatepress-mcp-ability' ),
+							$key,
+							implode( ' / ', $types ),
+							'' === $block_type ? '(none)' : $block_type
+						)
+					);
+				}
+			}
+		}
+		if ( isset( $input['custom_hook'] ) ) {
+			if ( 'hook' !== $type && 'block' !== $type ) {
+				return new \WP_Error(
+					'custom_hook_not_applicable',
+					sprintf(
+						/* translators: %s: the element's actual type */
+						__( 'custom_hook only applies to "hook" and "block" elements, but this one is "%s".', 'generatepress-mcp-ability' ),
+						$type
+					)
+				);
+			}
+			if ( in_array( trim( (string) $input['custom_hook'] ), Plugin::GP_CUSTOM_HOOK_BLACKLIST, true ) ) {
+				return new \WP_Error(
+					'custom_hook_not_allowed',
+					sprintf(
+						/* translators: %s: the rejected hook name */
+						__( 'GP Premium does not allow "%s" as a custom hook (it would run too early or too often); its own screens silently drop it. Choose a later hook.', 'generatepress-mcp-ability' ),
+						trim( (string) $input['custom_hook'] )
+					)
+				);
+			}
+		}
 		return true;
+	}
+
+	/**
+	 * Applies what GP Premium's block element editor writes when a block
+	 * type is chosen (Plugin::GP_BLOCK_TYPE_DEFAULTS): the default hook
+	 * and priority, and the 100% editor canvas. Fields the caller passes
+	 * explicitly (hook_name, hook_priority, editor_width,
+	 * editor_width_unit) are left to the caller.
+	 *
+	 * @return array Map of field => {old, new} for changed fields.
+	 */
+	private static function apply_block_type_defaults( int $post_id, string $block_type, $input ): array {
+		$changed = array();
+		$sets    = array();
+		if ( isset( Plugin::GP_BLOCK_TYPE_DEFAULTS[ $block_type ] ) ) {
+			$d = Plugin::GP_BLOCK_TYPE_DEFAULTS[ $block_type ];
+			if ( ! isset( $input['hook_name'] ) ) {
+				$sets['hook_name'] = array( '_generate_hook', $d['hook'] );
+			}
+			if ( null !== $d['priority'] && ! isset( $input['hook_priority'] ) ) {
+				$sets['hook_priority'] = array( '_generate_hook_priority', $d['priority'] );
+			}
+			if ( ! isset( $input['editor_width'] ) && ! isset( $input['editor_width_unit'] ) ) {
+				$sets['editor_width']      = array( '_generate_block_element_editor_width', '100' );
+				$sets['editor_width_unit'] = array( '_generate_block_element_editor_width_unit', '%' );
+			}
+		}
+		foreach ( $sets as $field => $pair ) {
+			list( $meta_key, $value ) = $pair;
+			$old = (string) get_post_meta( $post_id, $meta_key, true );
+			update_post_meta( $post_id, $meta_key, $value );
+			$new = (string) get_post_meta( $post_id, $meta_key, true );
+			if ( $old !== $new ) {
+				$changed[ $field ] = array( 'old' => $old, 'new' => $new );
+			}
+		}
+		return $changed;
+	}
+
+	/**
+	 * Schema for block element settings; keys and allowed values come from
+	 * Plugin::GP_ELEMENT_BLOCK_FIELDS so schema, reader and writer cannot
+	 * drift.
+	 */
+	private static function block_settings_schema(): array {
+		$props = array();
+		foreach ( Plugin::GP_ELEMENT_BLOCK_FIELDS as $key => $spec ) {
+			list( , $kind, $types, $enum ) = $spec;
+			$applies = sprintf( 'Read by GP Premium for block_type %s.', implode( ' / ', $types ) );
+			if ( 'bool' === $kind ) {
+				$props[ $key ] = array(
+					'type'        => 'boolean',
+					'description' => $applies . ' false removes the setting.',
+				);
+			} elseif ( 'enum' === $kind ) {
+				$props[ $key ] = array(
+					'type'        => 'string',
+					'enum'        => array_merge( array( '' ), $enum ),
+					'description' => $applies . ' Empty string removes the setting (GP\'s default).',
+				);
+			} else {
+				$props[ $key ] = array(
+					'type'        => 'string',
+					'description' => $applies . ' Empty string removes the setting.',
+				);
+			}
+		}
+		return array(
+			'type'                 => 'object',
+			'description'          => 'Block element settings (type "block" only). Each key applies only to the block types named in its description; others are refused. Omit a key to leave it unchanged.',
+			'properties'           => $props,
+			'additionalProperties' => false,
+		);
+	}
+
+	private static function custom_hook_schema(): array {
+		return array(
+			'type'        => 'string',
+			'description' => 'Hook name used when hook_name is "custom" (hook and block elements). Empty string removes it. GP Premium\'s blacklisted early hooks (init, wp, template_redirect, ...) are refused.',
+		);
+	}
+
+	/**
+	 * Reads the block settings that apply to $block_type, in the shape the
+	 * schema accepts: booleans as booleans, absent strings as "".
+	 */
+	private static function read_block_settings( int $post_id, string $block_type ): array {
+		$out = array();
+		foreach ( Plugin::GP_ELEMENT_BLOCK_FIELDS as $key => $spec ) {
+			list( $meta_key, $kind, $types ) = $spec;
+			if ( ! in_array( $block_type, $types, true ) ) {
+				continue;
+			}
+			$raw         = get_post_meta( $post_id, $meta_key, true );
+			$out[ $key ] = 'bool' === $kind ? (bool) $raw : (string) $raw;
+		}
+		return $out;
+	}
+
+	/**
+	 * Writes block settings the way GP Premium's block element editor
+	 * does: it saves these registered metas over REST, where a boolean
+	 * true is stored as "1" and GP's readers only test truthiness, so
+	 * true is stored as "1" and false/"" delete the meta (GP's default).
+	 * Strings go through sanitize_text_field(), GP's registered sanitizer
+	 * for every string meta here.
+	 *
+	 * @return array Map of key => {old, new} for changed settings.
+	 */
+	private static function write_block_settings( int $post_id, array $settings ): array {
+		$changed = array();
+		foreach ( $settings as $key => $value ) {
+			if ( ! isset( Plugin::GP_ELEMENT_BLOCK_FIELDS[ $key ] ) ) {
+				continue;
+			}
+			list( $meta_key, $kind ) = Plugin::GP_ELEMENT_BLOCK_FIELDS[ $key ];
+			$old_raw = get_post_meta( $post_id, $meta_key, true );
+			if ( 'bool' === $kind ) {
+				$store = ! empty( $value ) ? '1' : '';
+			} else {
+				$store = sanitize_text_field( (string) $value );
+			}
+			if ( '' === $store ) {
+				delete_post_meta( $post_id, $meta_key );
+			} else {
+				update_post_meta( $post_id, $meta_key, wp_slash( $store ) );
+			}
+			$new_raw = get_post_meta( $post_id, $meta_key, true );
+			$old     = 'bool' === $kind ? (bool) $old_raw : (string) $old_raw;
+			$new     = 'bool' === $kind ? (bool) $new_raw : (string) $new_raw;
+			if ( $old !== $new ) {
+				$changed[ $key ] = array( 'old' => $old, 'new' => $new );
+			}
+		}
+		return $changed;
+	}
+
+	/**
+	 * Writes custom_hook with the sanitizer of the screen that owns the
+	 * element type: hook elements save through GP's classic metabox
+	 * (sanitize_text_field), block elements through its registered REST
+	 * meta (sanitize_key). The blacklist was checked beforehand.
+	 *
+	 * @return array|null {old, new} when the value changed, else null.
+	 */
+	private static function write_custom_hook( int $post_id, string $type, string $value ) {
+		$old   = (string) get_post_meta( $post_id, '_generate_custom_hook', true );
+		$clean = 'block' === $type ? sanitize_key( $value ) : sanitize_text_field( $value );
+		if ( '' === $clean ) {
+			delete_post_meta( $post_id, '_generate_custom_hook' );
+		} else {
+			update_post_meta( $post_id, '_generate_custom_hook', wp_slash( $clean ) );
+		}
+		$new = (string) get_post_meta( $post_id, '_generate_custom_hook', true );
+		return $old !== $new ? array( 'old' => $old, 'new' => $new ) : null;
 	}
 
 	/**
@@ -1115,7 +1361,7 @@ class GP {
 	}
 
 	public static function cb_get_gp_element( $input ) {
-		$post = self::get_element_post( (int) $input['element_id'] );
+		$post = self::get_element_post_from_input( $input );
 		if ( is_wp_error( $post ) ) {
 			return $post;
 		}
@@ -1134,18 +1380,51 @@ class GP {
 			'hook_name'          => (string) get_post_meta( $post->ID, '_generate_hook', true ),
 			'hook_priority'      => '' === get_post_meta( $post->ID, '_generate_hook_priority', true ) ? null : (int) get_post_meta( $post->ID, '_generate_hook_priority', true ),
 			'block_type'         => (string) get_post_meta( $post->ID, '_generate_block_type', true ),
-			'layout_settings'    => self::read_layout_settings( $post->ID ),
+			'layout_settings'    => 'layout' === $type ? self::read_layout_settings( $post->ID ) : null,
+			'block_settings'     => 'block' === $type ? self::read_block_settings( $post->ID, (string) get_post_meta( $post->ID, '_generate_block_type', true ) ) : null,
+			'custom_hook'        => ( 'hook' === $type || 'block' === $type ) ? (string) get_post_meta( $post->ID, '_generate_custom_hook', true ) : null,
 			'header_settings'    => 'header' === $type ? self::read_header_settings( $post->ID ) : null,
 			'editor_width'       => '' === get_post_meta( $post->ID, '_generate_block_element_editor_width', true ) ? null : (int) get_post_meta( $post->ID, '_generate_block_element_editor_width', true ),
 			'editor_width_unit'  => (string) get_post_meta( $post->ID, '_generate_block_element_editor_width_unit', true ),
 			'ignore_languages'   => 'true' === (string) get_post_meta( $post->ID, '_generate_element_ignore_languages', true ),
 			'internal_notes'     => (string) get_post_meta( $post->ID, '_generate_element_internal_notes', true ),
 			'modified'           => $post->post_modified,
+			'warnings'           => self::element_warnings( $post->ID, $type ),
 		);
 	}
 
+	/**
+	 * Flags a block element GP Premium will never render because it has
+	 * no hook (class-block.php: `if ( ! $hook ) return;`). Elements created
+	 * by this bridge before v1.5.0 could end up like that.
+	 */
+	private static function element_warnings( int $post_id, string $type ): array {
+		$warnings = array();
+		if ( 'block' !== $type ) {
+			return $warnings;
+		}
+		$block_type = (string) get_post_meta( $post_id, '_generate_block_type', true );
+		$hook       = (string) get_post_meta( $post_id, '_generate_hook', true );
+		$location   = (string) get_post_meta( $post_id, '_generate_post_meta_location', true );
+		$needs_hook = in_array( $block_type, Plugin::GP_BLOCK_TYPES_USING_HOOK, true )
+			&& ( 'post-meta-template' !== $block_type || 'custom' === $location );
+		if ( '' === $block_type ) {
+			$warnings[] = __( 'No block_type set: GP Premium does not render this block element anywhere.', 'generatepress-mcp-ability' );
+		} elseif ( $needs_hook && '' === $hook ) {
+			$warnings[] = sprintf(
+				/* translators: %s: block type */
+				__( 'This %s block element has no hook_name, so GP Premium never renders it and its block_settings have no effect. Set hook_name (GP\'s editor default for a page-hero is generate_after_header).', 'generatepress-mcp-ability' ),
+				$block_type
+			);
+		}
+		return $warnings;
+	}
+
 	public static function cb_update_gp_element_status( $input ) {
-		$post = self::get_element_post( (int) $input['element_id'] );
+		if ( true !== ( $input['confirm'] ?? false ) ) {
+			return new \WP_Error( 'confirm_required', __( 'Pass confirm: true to publish or draft a GP Element. The change goes live on every page its display rules match.', 'generatepress-mcp-ability' ) );
+		}
+		$post = self::get_element_post_from_input( $input );
 		if ( is_wp_error( $post ) ) {
 			return $post;
 		}
@@ -1199,7 +1478,7 @@ class GP {
 			return new \WP_Error( 'confirm_required', __( 'Pass confirm: true to delete a GP Element.', 'generatepress-mcp-ability' ) );
 		}
 
-		$post = self::get_element_post( (int) $input['element_id'] );
+		$post = self::get_element_post_from_input( $input );
 		if ( is_wp_error( $post ) ) {
 			return $post;
 		}
@@ -1236,6 +1515,9 @@ class GP {
 		$type = (string) $input['type'];
 		if ( 'hook' === $type && empty( $input['hook_name'] ) ) {
 			return new \WP_Error( 'missing_hook_name', __( 'hook_name is required when type is "hook".', 'generatepress-mcp-ability' ) );
+		}
+		if ( 'block' === $type && 'hook' === ( $input['block_type'] ?? '' ) && empty( $input['hook_name'] ) ) {
+			return new \WP_Error( 'missing_hook_name', __( 'hook_name is required for a block element with block_type "hook": GP Premium does not render a block element that has no hook.', 'generatepress-mcp-ability' ) );
 		}
 
 		$scope_check = self::validate_type_scoped_fields( $type, $input );
@@ -1285,6 +1567,21 @@ class GP {
 		if ( 'layout' === $type && isset( $input['layout_settings'] ) ) {
 			self::write_layout_settings( $post_id, (array) $input['layout_settings'] );
 		}
+		if ( 'block' === $type && isset( $input['block_settings'] ) ) {
+			self::write_block_settings( $post_id, (array) $input['block_settings'] );
+		}
+		if ( 'block' === $type ) {
+			self::apply_block_type_defaults( $post_id, (string) ( $input['block_type'] ?? '' ), $input );
+			if ( isset( $input['hook_name'] ) ) {
+				update_post_meta( $post_id, '_generate_hook', wp_slash( (string) $input['hook_name'] ) );
+			}
+			if ( isset( $input['hook_priority'] ) ) {
+				update_post_meta( $post_id, '_generate_hook_priority', (int) $input['hook_priority'] );
+			}
+		}
+		if ( isset( $input['custom_hook'] ) ) {
+			self::write_custom_hook( $post_id, $type, (string) $input['custom_hook'] );
+		}
 		if ( 'header' === $type && isset( $input['header_settings'] ) ) {
 			$hero_written = self::write_header_settings( $post_id, (array) $input['header_settings'] );
 			if ( is_wp_error( $hero_written ) ) {
@@ -1324,18 +1621,18 @@ class GP {
 		// for an API write. See Plugin::flush_gb_css_cache()'s docblock.
 		Plugin::flush_gb_css_cache();
 
-		return self::cb_get_gp_element( array( 'element_id' => $post_id ) );
+		return self::cb_get_gp_element( array( 'id' => $post_id ) );
 	}
 
 	public static function cb_update_gp_element( $input ) {
-		$post = self::get_element_post( (int) $input['element_id'] );
+		$post = self::get_element_post_from_input( $input );
 		if ( is_wp_error( $post ) ) {
 			return $post;
 		}
 
 		$type = (string) get_post_meta( $post->ID, '_generate_element_type', true );
 
-		$scope_check = self::validate_type_scoped_fields( $type, $input );
+		$scope_check = self::validate_type_scoped_fields( $type, $input, (int) $post->ID );
 		if ( is_wp_error( $scope_check ) ) {
 			return $scope_check;
 		}
@@ -1388,12 +1685,31 @@ class GP {
 		if ( isset( $input['block_type'] ) ) {
 			$old = (string) get_post_meta( $post->ID, '_generate_block_type', true );
 			update_post_meta( $post->ID, '_generate_block_type', sanitize_key( (string) $input['block_type'] ) );
-			$updated['block_type'] = array( 'old' => $old, 'new' => (string) get_post_meta( $post->ID, '_generate_block_type', true ) );
+			$new = (string) get_post_meta( $post->ID, '_generate_block_type', true );
+			$updated['block_type'] = array( 'old' => $old, 'new' => $new );
+			if ( $new !== $old ) {
+				// GP's editor writes the new type's default hook on a block
+				// type change; do the same. Fields this call sets itself
+				// (hook_name etc., written above) are skipped by the helper.
+				$updated = array_merge( $updated, self::apply_block_type_defaults( $post->ID, $new, $input ) );
+			}
 		}
 		if ( isset( $input['layout_settings'] ) ) {
 			$layout_changed = self::write_layout_settings( $post->ID, (array) $input['layout_settings'] );
 			if ( $layout_changed ) {
 				$updated['layout_settings'] = $layout_changed;
+			}
+		}
+		if ( isset( $input['block_settings'] ) ) {
+			$block_changed = self::write_block_settings( $post->ID, (array) $input['block_settings'] );
+			if ( $block_changed ) {
+				$updated['block_settings'] = $block_changed;
+			}
+		}
+		if ( isset( $input['custom_hook'] ) ) {
+			$hook_changed = self::write_custom_hook( $post->ID, $type, (string) $input['custom_hook'] );
+			if ( $hook_changed ) {
+				$updated['custom_hook'] = $hook_changed;
 			}
 		}
 		if ( isset( $input['header_settings'] ) ) {

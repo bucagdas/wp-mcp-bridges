@@ -3,7 +3,7 @@
  * Plugin Name: GeneratePress MCP Ability
  * Plugin URI: https://github.com/bucagdas/wp-mcp-bridges/tree/main/generatepress-mcp-ability
  * Description: GeneratePress ecosystem abilities for MCP. Theme settings, GP Premium module status, GP Elements (full CRUD), GenerateBlocks settings, global styles (full CRUD) and Pro pattern libraries. Components are detected at runtime; abilities of missing components are simply not registered.
- * Version: 1.4.5
+ * Version: 1.5.0
  * Requires at least: 7.0
  * Requires PHP: 8.0
  * Author: bucagdas
@@ -275,6 +275,84 @@ class Plugin {
 		'right-sidebar',
 		'left-sidebar',
 		'search-modal',
+	);
+
+	/**
+	 * Block-type GP Element settings: input key => [meta key, kind,
+	 * block types that read it, allowed values (enum kinds only)].
+	 * Taken from where GP Premium reads each meta
+	 * (elements/class-block.php remove_elements()/build_hook() and
+	 * class-elements-helper.php should_render_content_template()) and the
+	 * option lists in dist/block-elements.js. GP registers them with
+	 * register_meta() for gp_elements and its editor saves them over REST;
+	 * a setting a block type never reads is refused rather than stored.
+	 */
+	const GP_ELEMENT_BLOCK_FIELDS = array(
+		'disable_title'                    => array( '_generate_disable_title', 'bool', array( 'page-hero' ), null ),
+		'disable_featured_image'           => array( '_generate_disable_featured_image', 'bool', array( 'page-hero' ), null ),
+		'disable_primary_post_meta'        => array( '_generate_disable_primary_post_meta', 'bool', array( 'page-hero', 'post-meta-template' ), null ),
+		'disable_secondary_post_meta'      => array( '_generate_disable_secondary_post_meta', 'bool', array( 'post-meta-template' ), null ),
+		'post_meta_location'               => array( '_generate_post_meta_location', 'enum', array( 'post-meta-template' ), array( 'after-post-title', 'before-post-title', 'after-content', 'custom' ) ),
+		'disable_post_navigation'          => array( '_generate_disable_post_navigation', 'bool', array( 'post-navigation-template' ), null ),
+		'disable_archive_navigation'       => array( '_generate_disable_archive_navigation', 'bool', array( 'archive-navigation-template' ), null ),
+		'use_archive_navigation_container' => array( '_generate_use_archive_navigation_container', 'bool', array( 'post-navigation-template', 'archive-navigation-template' ), null ),
+		'use_theme_post_container'         => array( '_generate_use_theme_post_container', 'bool', array( 'content-template' ), null ),
+		'post_loop_item_tagname'           => array( '_generate_post_loop_item_tagname', 'enum', array( 'content-template' ), array( 'article', 'div', 'section', 'aside' ) ),
+		'post_loop_item_display'           => array( '_generate_post_loop_item_display', 'enum', array( 'content-template' ), array( 'has-term', 'has-post-meta', 'is-first-post' ) ),
+		'post_loop_item_display_tax'       => array( '_generate_post_loop_item_display_tax', 'text', array( 'content-template' ), null ),
+		'post_loop_item_display_term'      => array( '_generate_post_loop_item_display_term', 'text', array( 'content-template' ), null ),
+		'post_loop_item_display_post_meta' => array( '_generate_post_loop_item_display_post_meta', 'text', array( 'content-template' ), null ),
+	);
+
+	/**
+	 * What GP Premium's block element editor writes when a block type is
+	 * chosen (dist/block-elements.js, the block type SelectControl's
+	 * onChange): page-hero and the two navigation templates get a default
+	 * hook (plus a priority for archive navigation) and a 100% editor
+	 * canvas. Without the hook, GeneratePress_Block_Element bails
+	 * (`if ( ! $hook ) return;` in class-block.php), so the element never
+	 * renders and none of its remove_elements() settings (disable_title
+	 * and friends) take effect.
+	 */
+	const GP_BLOCK_TYPE_DEFAULTS = array(
+		'page-hero'                   => array( 'hook' => 'generate_after_header', 'priority' => null ),
+		'post-navigation-template'    => array( 'hook' => 'generate_after_do_template_part', 'priority' => null ),
+		'archive-navigation-template' => array( 'hook' => 'generate_after_main_content', 'priority' => '20' ),
+	);
+
+	/**
+	 * Block types whose position comes from _generate_hook; the others
+	 * have a fixed hook chosen by GP itself (class-block.php build_hook()).
+	 * post-meta-template reads it only when post_meta_location is "custom".
+	 */
+	const GP_BLOCK_TYPES_USING_HOOK = array( 'hook', 'page-hero', 'post-navigation-template', 'archive-navigation-template', 'post-meta-template' );
+
+	/**
+	 * Hooks GP Premium refuses as a custom hook name (the blacklist in
+	 * elements/class-metabox.php's hook save and class-block-elements.php
+	 * sanitize_custom_hook()). GP skips them silently; the bridge refuses
+	 * them with an error instead.
+	 */
+	const GP_CUSTOM_HOOK_BLACKLIST = array(
+		'muplugins_loaded',
+		'registered_taxonomy',
+		'plugins_loaded',
+		'setup_theme',
+		'after_setup_theme',
+		'init',
+		'widgets_init',
+		'wp_loaded',
+		'pre_get_posts',
+		'wp',
+		'template_redirect',
+		'get_header',
+		'wp_enqueue_scripts',
+		'the_post',
+		'dynamic_sidebar',
+		'get_footer',
+		'get_sidebar',
+		'wp_print_footer_scripts',
+		'shutdown',
 	);
 
 	/**
@@ -901,6 +979,30 @@ class Plugin {
 	}
 
 	/**
+	 * Resolves a GP Element id from the preferred `id` key, falling back
+	 * to the deprecated `element_id` alias (every other bridge names the
+	 * primary identifier `id`; the element verbs shipped with
+	 * `element_id` before that convention existed). Returns a WP_Error
+	 * naming both keys when neither is a positive integer, so the MCP
+	 * adapter surfaces the real cause instead of "Permission denied".
+	 */
+	public static function resolve_element_id( $input ) {
+		$id = 0;
+		if ( isset( $input['id'] ) ) {
+			$id = (int) $input['id'];
+		} elseif ( isset( $input['element_id'] ) ) {
+			$id = (int) $input['element_id'];
+		}
+		if ( $id <= 0 ) {
+			return new \WP_Error(
+				'missing_id',
+				__( 'Provide "id" (the GP Element ID). "element_id" is also accepted as a deprecated alias for backward compatibility.', 'generatepress-mcp-ability' )
+			);
+		}
+		return $id;
+	}
+
+	/**
 	 * Wipes GenerateBlocks' server-side dynamic CSS cache so every page's
 	 * CSS is regenerated on its next front-end load.
 	 *
@@ -1003,11 +1105,26 @@ class Plugin {
 		return current_user_can( 'edit_posts' );
 	}
 
+	/**
+	 * get-gp-element: the Elements screen capability plus a resolvable id,
+	 * so a missing or misnamed id is reported as such.
+	 */
+	public static function permission_gp_element_read( $input = null ) {
+		if ( ! self::permission_gp_elements() ) {
+			return false;
+		}
+		$id = self::resolve_element_id( $input );
+		if ( is_wp_error( $id ) ) {
+			return $id;
+		}
+		return true;
+	}
+
 	public static function permission_gp_element_edit( $input = null ) {
 		if ( ! self::permission_gp_elements() ) {
 			return false;
 		}
-		$id = self::resolve_id( $input, 'element_id' );
+		$id = self::resolve_element_id( $input );
 		if ( is_wp_error( $id ) ) {
 			return $id;
 		}
@@ -1018,7 +1135,7 @@ class Plugin {
 		if ( ! self::permission_gp_elements() ) {
 			return false;
 		}
-		$id = self::resolve_id( $input, 'element_id' );
+		$id = self::resolve_element_id( $input );
 		if ( is_wp_error( $id ) ) {
 			return $id;
 		}
@@ -1038,7 +1155,7 @@ class Plugin {
 		if ( ! self::permission_gp_elements() ) {
 			return false;
 		}
-		$id = self::resolve_id( $input, 'element_id' );
+		$id = self::resolve_element_id( $input );
 		if ( is_wp_error( $id ) ) {
 			return $id;
 		}
