@@ -99,7 +99,7 @@ class Redirections {
 			'rank-math-mcp/create-redirection',
 			array(
 				'label'               => __( 'Create a redirection', 'rank-math-mcp-ability' ),
-				'description'         => __( 'Creates a Rank Math redirection from one source pattern to a target URL. comparison: exact, contains, start, end or regex (default exact). header_code: 301, 302, 307, 410 or 451 (default 301; 410/451 need no target URL). Returns the created row.', 'rank-math-mcp-ability' ),
+				'description'         => __( 'Creates a Rank Math redirection from one source pattern to a target URL, through Rank Math\'s own save path (the same one its Redirections screen uses). comparison: exact, contains, start, end or regex (default exact). header_code: 301, 302, 307, 410 or 451 (default 301; 410/451 need no target URL). Rank Math normalizes the source the way its screen does: the leading slash and the site domain are dropped, so "/old-page/" is stored as "old-page/"; a relative url_to becomes an absolute URL on this site. An invalid regex and a redirection that would loop to its own source are refused. If a redirection with exactly the same source already exists, Rank Math updates that one instead of adding a duplicate; the response then has created: false, the existing id and its old row. A TranslatePress-style language prefix (e.g. /en/old-page/) is a different source and needs its own redirection.', 'rank-math-mcp-ability' ),
 				'category'            => Plugin::CATEGORY,
 				'input_schema'        => array(
 					'type'                 => 'object',
@@ -131,6 +131,11 @@ class Redirections {
 							'default'     => 'active',
 							'description' => 'Initial status. Default "active".',
 						),
+						'ignore_case' => array(
+							'type'        => 'boolean',
+							'default'     => false,
+							'description' => 'Match the source case-insensitively (Rank Math\'s "Ignore case" flag).',
+						),
 					),
 					'required'             => array( 'source' ),
 					'additionalProperties' => false,
@@ -149,7 +154,7 @@ class Redirections {
 			'rank-math-mcp/update-redirection',
 			array(
 				'label'               => __( 'Update a redirection', 'rank-math-mcp-ability' ),
-				'description'         => __( 'Updates one Rank Math redirection. Provide only the fields to change: source, comparison, url_to, header_code and/or status (active, inactive or trashed). Returns {old,new} rows read back after the write.', 'rank-math-mcp-ability' ),
+				'description'         => __( 'Updates one Rank Math redirection. Provide only the fields to change: source, comparison, ignore_case, url_to, header_code and/or status (active, inactive or trashed). Saved through Rank Math\'s own save path, so the source is normalized the way its screen does it, an invalid regex or a self-loop is refused, and the redirection\'s lookup cache is purged. source/comparison/ignore_case change the first source only; any further sources a redirection has (Rank Math\'s screen allows several) are kept. Returns {old,new} rows read back after the write.', 'rank-math-mcp-ability' ),
 				'category'            => Plugin::CATEGORY,
 				'input_schema'        => array(
 					'type'                 => 'object',
@@ -172,6 +177,10 @@ class Redirections {
 						'status'      => array(
 							'type' => 'string',
 							'enum' => array( 'active', 'inactive', 'trashed' ),
+						),
+						'ignore_case' => array(
+							'type'        => 'boolean',
+							'description' => 'Rank Math\'s "Ignore case" flag for the source being changed.',
 						),
 					),
 					'required'             => array( 'id' ),
@@ -320,16 +329,48 @@ class Redirections {
 	}
 
 	/**
-	 * Rank Math caches source→redirection lookups; drop entries for a
-	 * redirection so edits take effect immediately.
+	 * True when Rank Math's own redirection model is loadable. Writes go
+	 * through it (Redirection::from() + save(), DB::change_status(),
+	 * DB::delete()) so they get the same source normalization, regex and
+	 * loop checks, duplicate-source merge, cache maintenance and actions
+	 * as Rank Math's Redirections screen. Before v2.3.0 this bridge wrote
+	 * the table directly and skipped all of that (measured 2026-12-10:
+	 * "/x/" stored as "/x/" instead of "x/", invalid regex stored active,
+	 * self-loops stored active, duplicate sources stored twice, relative
+	 * targets left relative).
 	 */
-	private static function bust_cache( int $redirection_id ): void {
-		global $wpdb;
-		$cache = Plugin::table_or_null( 'rank_math_redirections_cache' );
-		if ( $cache ) {
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-			$wpdb->query( $wpdb->prepare( "DELETE FROM {$cache} WHERE redirection_id = %d", $redirection_id ) );
+	private static function rm_api_available(): bool {
+		return class_exists( 'RankMath\\Redirections\\Redirection' )
+			&& class_exists( 'RankMath\\Redirections\\DB' )
+			&& class_exists( 'RankMath\\Redirections\\Cache' );
+	}
+
+	private static function rm_api_missing_error(): \WP_Error {
+		return new \WP_Error( 'redirections_api_missing', __( 'Rank Math\'s redirection classes are not loaded, so the bridge cannot save through Rank Math\'s own path. Nothing was written.', 'rank-math-mcp-ability' ) );
+	}
+
+	/**
+	 * Saves through Rank Math's model. Returns the saved id, or a WP_Error
+	 * naming why Rank Math refused (no valid source left after its
+	 * sanitization, or a self-loop).
+	 *
+	 * @param array $data id (optional), sources, url_to, header_code, status.
+	 */
+	private static function rm_save( array $data ) {
+		$redirection = \RankMath\Redirections\Redirection::from( $data );
+		if ( ! $redirection->has_sources() ) {
+			return new \WP_Error( 'invalid_source', __( 'Rank Math rejected the source: it is empty after Rank Math\'s own clean-up, or it is not a valid regular expression (comparison "regex"). Nothing was written.', 'rank-math-mcp-ability' ) );
 		}
+		if ( '' !== (string) ( $redirection->url_to ?? '' ) && $redirection->is_infinite_loop() ) {
+			return new \WP_Error( 'infinite_loop', __( 'The target URL is the source itself, so the redirection would loop forever. Rank Math\'s own screen refuses this too. Nothing was written.', 'rank-math-mcp-ability' ) );
+		}
+		$id = $redirection->save();
+		if ( ! $id ) {
+			return new \WP_Error( 'save_failed', __( 'Rank Math did not save the redirection.', 'rank-math-mcp-ability' ) );
+		}
+		// The same action Rank Math's REST save fires after a successful save.
+		do_action( 'rank_math/redirection/saved', $redirection, $data );
+		return (int) $id;
 	}
 
 	// ---------------------------------------------------------------------
@@ -397,41 +438,63 @@ class Redirections {
 		if ( ! $table ) {
 			return Plugin::module_inactive_error( 'redirections' );
 		}
-		global $wpdb;
+		if ( ! self::rm_api_available() ) {
+			return self::rm_api_missing_error();
+		}
 
 		$header_code = isset( $input['header_code'] ) ? (int) $input['header_code'] : 301;
-		$url_to      = isset( $input['url_to'] ) ? esc_url_raw( (string) $input['url_to'] ) : '';
-		if ( '' === $url_to && ! in_array( $header_code, array( 410, 451 ), true ) ) {
+		$url_to      = isset( $input['url_to'] ) ? (string) $input['url_to'] : '';
+		if ( '' === trim( $url_to ) && ! in_array( $header_code, array( 410, 451 ), true ) ) {
 			return new \WP_Error( 'missing_url_to', __( 'url_to is required unless header_code is 410 or 451.', 'rank-math-mcp-ability' ) );
 		}
 
 		$sources = array(
 			array(
-				'pattern'    => sanitize_text_field( (string) $input['source'] ),
+				'pattern'    => (string) $input['source'],
 				'comparison' => isset( $input['comparison'] ) ? (string) $input['comparison'] : 'exact',
+				'ignore'     => ! empty( $input['ignore_case'] ) ? 'case' : '',
 			),
 		);
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery
-		$ok = $wpdb->insert(
-			$table,
-			array(
-				'sources'     => maybe_serialize( $sources ),
-				'url_to'      => in_array( $header_code, array( 410, 451 ), true ) ? '' : $url_to,
-				'header_code' => $header_code,
-				'hits'        => 0,
-				'status'      => isset( $input['status'] ) ? (string) $input['status'] : 'active',
-				'created'     => current_time( 'mysql' ),
-				'updated'     => current_time( 'mysql' ),
-			),
-			array( '%s', '%s', '%d', '%d', '%s', '%s', '%s' )
-		);
-		if ( ! $ok ) {
-			return new \WP_Error( 'insert_failed', __( 'The redirection could not be created.', 'rank-math-mcp-ability' ) );
+		// Rank Math merges a new redirection into an existing one with the
+		// same (normalized) sources; find out beforehand so the response
+		// can say so instead of looking like a fresh row.
+		$probe       = \RankMath\Redirections\Redirection::from( array( 'sources' => $sources ) );
+		$existing_id = 0;
+		$old         = null;
+		if ( $probe->has_sources() ) {
+			$match = \RankMath\Redirections\DB::match_redirections_source( maybe_serialize( $probe->sources ) );
+			if ( ! empty( $match[0]['id'] ) ) {
+				$existing_id = (int) $match[0]['id'];
+				$old         = self::format_row( self::fetch_row( $table, $existing_id ) );
+			}
 		}
 
-		$row = self::fetch_row( $table, (int) $wpdb->insert_id );
-		return self::format_row( $row );
+		$id = self::rm_save(
+			array(
+				'sources'     => $sources,
+				'url_to'      => in_array( $header_code, array( 410, 451 ), true ) ? '' : $url_to,
+				'header_code' => $header_code,
+				'status'      => isset( $input['status'] ) ? (string) $input['status'] : 'active',
+			)
+		);
+		if ( is_wp_error( $id ) ) {
+			return $id;
+		}
+
+		$row = self::format_row( self::fetch_row( $table, $id ) );
+		if ( $existing_id ) {
+			return array_merge(
+				$row,
+				array(
+					'created'            => false,
+					'merged_into'        => $existing_id,
+					'old'                => $old,
+					'note'               => __( 'A redirection with the same source already existed; Rank Math updated it instead of adding a duplicate.', 'rank-math-mcp-ability' ),
+				)
+			);
+		}
+		return array_merge( $row, array( 'created' => true ) );
 	}
 
 	public static function cb_update( $input ) {
@@ -439,7 +502,9 @@ class Redirections {
 		if ( ! $table ) {
 			return Plugin::module_inactive_error( 'redirections' );
 		}
-		global $wpdb;
+		if ( ! self::rm_api_available() ) {
+			return self::rm_api_missing_error();
+		}
 
 		$id  = (int) $input['id'];
 		$row = self::fetch_row( $table, $id );
@@ -448,29 +513,31 @@ class Redirections {
 		}
 		$old = self::format_row( $row );
 
-		$data = array( 'updated' => current_time( 'mysql' ) );
-		if ( isset( $input['source'] ) || isset( $input['comparison'] ) ) {
-			$sources         = array(
-				array(
-					'pattern'    => isset( $input['source'] ) ? sanitize_text_field( (string) $input['source'] ) : ( $old['sources'][0]['pattern'] ?? '' ),
-					'comparison' => isset( $input['comparison'] ) ? (string) $input['comparison'] : ( $old['sources'][0]['comparison'] ?? 'exact' ),
-				),
+		// Rank Math's save replaces the whole row, so start from what is
+		// stored and change only what the caller sent.
+		$sources = $old['sources'];
+		if ( isset( $input['source'] ) || isset( $input['comparison'] ) || isset( $input['ignore_case'] ) ) {
+			$first      = $sources[0] ?? array( 'pattern' => '', 'comparison' => 'exact', 'ignore' => '' );
+			$sources[0] = array(
+				'pattern'    => isset( $input['source'] ) ? (string) $input['source'] : (string) ( $first['pattern'] ?? '' ),
+				'comparison' => isset( $input['comparison'] ) ? (string) $input['comparison'] : (string) ( $first['comparison'] ?? 'exact' ),
+				'ignore'     => isset( $input['ignore_case'] ) ? ( $input['ignore_case'] ? 'case' : '' ) : (string) ( $first['ignore'] ?? '' ),
 			);
-			$data['sources'] = maybe_serialize( $sources );
 		}
-		if ( isset( $input['url_to'] ) ) {
-			$data['url_to'] = esc_url_raw( (string) $input['url_to'] );
-		}
-		if ( isset( $input['header_code'] ) ) {
-			$data['header_code'] = (int) $input['header_code'];
-		}
-		if ( isset( $input['status'] ) ) {
-			$data['status'] = (string) $input['status'];
-		}
+		$header_code = isset( $input['header_code'] ) ? (int) $input['header_code'] : (int) $old['header_code'];
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery
-		$wpdb->update( $table, $data, array( 'id' => $id ) );
-		self::bust_cache( $id );
+		$saved = self::rm_save(
+			array(
+				'id'          => $id,
+				'sources'     => $sources,
+				'url_to'      => isset( $input['url_to'] ) ? (string) $input['url_to'] : (string) $old['url_to'],
+				'header_code' => $header_code,
+				'status'      => isset( $input['status'] ) ? (string) $input['status'] : (string) $old['status'],
+			)
+		);
+		if ( is_wp_error( $saved ) ) {
+			return $saved;
+		}
 
 		return array(
 			'old' => $old,
@@ -499,12 +566,14 @@ class Redirections {
 		$ids = array_map( 'intval', $ids );
 
 		if ( ! $dry_run && ! empty( $ids ) ) {
-			$placeholders = implode( ',', array_fill( 0, count( $ids ), '%d' ) );
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-			$wpdb->query( $wpdb->prepare( "UPDATE {$table} SET status = %s, updated = %s WHERE id IN ({$placeholders})", array_merge( array( $to, current_time( 'mysql' ) ), $ids ) ) );
-			foreach ( $ids as $id ) {
-				self::bust_cache( $id );
+			if ( ! self::rm_api_available() ) {
+				return self::rm_api_missing_error();
 			}
+			// Rank Math's own bulk action (modules/redirections/class-admin.php
+			// perform_action()); its lookup cache is purged with Rank Math's
+			// own Cache::purge() so a deactivated source stops matching at once.
+			\RankMath\Redirections\DB::change_status( $ids, $to );
+			\RankMath\Redirections\Cache::purge( $ids );
 		}
 
 		return array(
@@ -568,15 +637,19 @@ class Redirections {
 			return new \WP_Error( 'redirection_not_found', __( 'No redirection exists with the given id.', 'rank-math-mcp-ability' ) );
 		}
 
+		if ( ! self::rm_api_available() ) {
+			return self::rm_api_missing_error();
+		}
 		$force = ! empty( $input['force'] );
 		if ( $force ) {
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery
-			$wpdb->delete( $table, array( 'id' => $id ), array( '%d' ) );
+			// Rank Math's delete: purges the cache and fires
+			// rank_math/redirection/deleted.
+			\RankMath\Redirections\DB::delete( array( $id ) );
 		} else {
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery
-			$wpdb->update( $table, array( 'status' => 'trashed', 'updated' => current_time( 'mysql' ) ), array( 'id' => $id ) );
+			// Rank Math's "trash" bulk action.
+			\RankMath\Redirections\DB::change_status( array( $id ), 'trashed' );
+			\RankMath\Redirections\Cache::purge( array( $id ) );
 		}
-		self::bust_cache( $id );
 
 		return array(
 			'id'  => $id,

@@ -163,7 +163,7 @@ class Post_Meta {
 					'description' => 'Object with "post_id" and "updated": per-field {old, new}.',
 				),
 				'execute_callback'    => array( __CLASS__, 'cb_update_post_seo' ),
-				'permission_callback' => array( Plugin::class, 'permission_edit_post' ),
+				'permission_callback' => array( __CLASS__, 'permission_update_post_seo' ),
 				'meta'                => Plugin::meta( false, false, true ),
 			)
 		);
@@ -205,7 +205,7 @@ class Post_Meta {
 					'description' => 'Object with "post_id" and "updated": per-field {old, new}.',
 				),
 				'execute_callback'    => array( __CLASS__, 'cb_update_post_social' ),
-				'permission_callback' => array( Plugin::class, 'permission_edit_post' ),
+				'permission_callback' => array( __CLASS__, 'permission_update_post_social' ),
 				'meta'                => Plugin::meta( false, false, true ),
 			)
 		);
@@ -251,7 +251,7 @@ class Post_Meta {
 					'description' => 'Object with "post_id", "type", "old" and "new".',
 				),
 				'execute_callback'    => array( __CLASS__, 'cb_update_post_schema' ),
-				'permission_callback' => array( Plugin::class, 'permission_edit_post' ),
+				'permission_callback' => array( __CLASS__, 'permission_post_schema' ),
 				'meta'                => Plugin::meta( false, false, true ),
 			)
 		);
@@ -293,7 +293,7 @@ class Post_Meta {
 					'description' => 'Object with "post_id", "type", "old" (removed value) and "new" (null).',
 				),
 				'execute_callback'    => array( __CLASS__, 'cb_delete_post_schema' ),
-				'permission_callback' => array( Plugin::class, 'permission_edit_post' ),
+				'permission_callback' => array( __CLASS__, 'permission_post_schema' ),
 				'meta'                => Plugin::meta( false, true, true ),
 			)
 		);
@@ -397,7 +397,7 @@ class Post_Meta {
 					'description' => 'Object with "dry_run", "matched", "changed" and "posts" (per-post {id, old, new}).',
 				),
 				'execute_callback'    => array( __CLASS__, 'cb_bulk_update_seo_meta' ),
-				'permission_callback' => array( Plugin::class, 'permission_edit_others_posts' ),
+				'permission_callback' => array( __CLASS__, 'permission_bulk_update_seo_meta' ),
 				'meta'                => Plugin::meta( false, true, true ),
 			)
 		);
@@ -406,6 +406,60 @@ class Post_Meta {
 	// ---------------------------------------------------------------------
 	// Callbacks
 	// ---------------------------------------------------------------------
+
+	// ---------------------------------------------------------------------
+	// Permissions: the post-level check, then Rank Math's per-field rule
+	// (Plugin::rank_math_meta_permission()).
+	// ---------------------------------------------------------------------
+
+	public static function permission_update_post_seo( $input = null ) {
+		$base = Plugin::permission_edit_post( $input );
+		if ( true !== $base ) {
+			return $base;
+		}
+		$keys = array_values( array_intersect_key( self::CORE_FIELDS, (array) $input ) );
+		foreach ( array( 'robots', 'advanced_robots', 'pillar_content' ) as $field ) {
+			if ( array_key_exists( $field, (array) $input ) ) {
+				$keys[] = 'rank_math_' . $field;
+			}
+		}
+		return Plugin::rank_math_meta_permission( $keys );
+	}
+
+	public static function permission_update_post_social( $input = null ) {
+		$base = Plugin::permission_edit_post( $input );
+		if ( true !== $base ) {
+			return $base;
+		}
+		$keys = array_values( array_intersect_key( self::SOCIAL_FIELDS, (array) $input ) );
+		if ( array_key_exists( 'twitter_use_facebook', (array) $input ) ) {
+			$keys[] = 'rank_math_twitter_use_facebook';
+		}
+		return Plugin::rank_math_meta_permission( $keys );
+	}
+
+	/** Schema meta (rank_math_schema_*) is Rank Math's "snippet" field group. */
+	public static function permission_post_schema( $input = null ) {
+		$base = Plugin::permission_edit_post( $input );
+		if ( true !== $base ) {
+			return $base;
+		}
+		return Plugin::rank_math_meta_permission( array( 'rank_math_schema' ) );
+	}
+
+	public static function permission_bulk_update_seo_meta( $input = null ) {
+		$base = Plugin::permission_edit_others_posts( $input );
+		if ( true !== $base ) {
+			return $base;
+		}
+		$field_keys = array(
+			'robots'          => 'rank_math_robots',
+			'seo_title'       => 'rank_math_title',
+			'seo_description' => 'rank_math_description',
+		);
+		$field = is_array( $input ) && isset( $input['field'] ) ? (string) $input['field'] : '';
+		return isset( $field_keys[ $field ] ) ? Plugin::rank_math_meta_permission( array( $field_keys[ $field ] ) ) : true;
+	}
 
 	private static function meta_or_null( int $post_id, string $key ) {
 		$value = get_post_meta( $post_id, $key, true );
@@ -538,10 +592,14 @@ class Post_Meta {
 			if ( '' === $value ) {
 				delete_post_meta( $post_id, $meta_key );
 			} else {
-				$clean = 'canonical_url' === $field ? esc_url_raw( (string) $value ) : sanitize_text_field( (string) $value );
-				// update_post_meta() expects SLASHED data (the classic WP
-				// core "magic quotes" contract) — see docs/KOPRU-EKSIKLERI.md.
-				update_post_meta( $post_id, $meta_key, wp_slash( $clean ) );
+				// Rank Math's own sanitiser and storage when available
+				// (Plugin::rank_math_store_meta()); otherwise the bridge's own.
+				if ( ! Plugin::rank_math_store_meta( $post_id, $meta_key, (string) $value ) ) {
+					$clean = 'canonical_url' === $field ? esc_url_raw( (string) $value ) : sanitize_text_field( (string) $value );
+					// update_post_meta() expects SLASHED data (the classic WP
+					// core "magic quotes" contract) — see docs/KOPRU-EKSIKLERI.md.
+					update_post_meta( $post_id, $meta_key, wp_slash( $clean ) );
+				}
 			}
 			$updated[ $field ] = array(
 				'old' => $old,
@@ -618,9 +676,14 @@ class Post_Meta {
 			if ( '' === $value ) {
 				delete_post_meta( $post_id, $meta_key );
 			} else {
-				$clean = 'facebook_image' === $field ? esc_url_raw( (string) $value ) : sanitize_text_field( (string) $value );
-				// update_post_meta() expects SLASHED data — see cb_update_post_seo()'s note.
-				update_post_meta( $post_id, $meta_key, wp_slash( $clean ) );
+				if ( 'facebook_image' === $field ) {
+					// A URL: kept to esc_url_raw() (Rank Math's sanitiser has
+					// no URL case for this key and would only strip tags).
+					update_post_meta( $post_id, $meta_key, wp_slash( esc_url_raw( (string) $value ) ) );
+				} elseif ( ! Plugin::rank_math_store_meta( $post_id, $meta_key, (string) $value ) ) {
+					// update_post_meta() expects SLASHED data — see cb_update_post_seo()'s note.
+					update_post_meta( $post_id, $meta_key, wp_slash( sanitize_text_field( (string) $value ) ) );
+				}
 			}
 			$updated[ $field ] = array(
 				'old' => $old,
@@ -803,7 +866,11 @@ class Post_Meta {
 				return new \WP_Error( 'invalid_value', __( 'Robots value must contain at least one valid directive.', 'rank-math-mcp-ability' ) );
 			}
 		} else {
-			$value = sanitize_text_field( (string) $input['value'] );
+			$value = (string) $input['value'];
+		}
+		$use_rank_math = 'robots' !== $field && class_exists( '\\RankMath\\Rest\\Sanitize' );
+		if ( 'robots' !== $field && ! $use_rank_math ) {
+			$value = sanitize_text_field( $value );
 		}
 
 		$args = array(
@@ -837,8 +904,10 @@ class Post_Meta {
 		foreach ( $ids as $id ) {
 			$old = self::meta_or_null( (int) $id, $meta_key );
 			if ( ! $dry_run ) {
-				// update_post_meta() expects SLASHED data — see cb_update_post_seo()'s note.
-				update_post_meta( (int) $id, $meta_key, wp_slash( $value ) );
+				if ( ! $use_rank_math || ! Plugin::rank_math_store_meta( (int) $id, $meta_key, $value ) ) {
+					// update_post_meta() expects SLASHED data — see cb_update_post_seo()'s note.
+					update_post_meta( (int) $id, $meta_key, wp_slash( $value ) );
+				}
 				++$changed;
 			}
 			$posts[] = array(

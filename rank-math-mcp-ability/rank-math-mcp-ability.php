@@ -3,7 +3,7 @@
  * Plugin Name: Rank Math MCP Ability
  * Plugin URI: https://github.com/bucagdas/wp-mcp-bridges/tree/main/rank-math-mcp-ability
  * Description: Full-coverage Rank Math SEO abilities for MCP. Per-post SEO metadata (core, robots, social, schema), settings, redirections, 404 monitor, sitemap tools, module toggling and analytics status.
- * Version: 2.2.3
+ * Version: 2.3.0
  * Requires at least: 7.0
  * Requires PHP: 8.0
  * Author: bucagdas
@@ -401,6 +401,74 @@ class Plugin {
 			return $post_id;
 		}
 		return current_user_can( 'edit_post', $post_id );
+	}
+
+	/**
+	 * Rank Math's own per-field rule for post SEO meta (Role Manager
+	 * "On-Page" capabilities: general, advanced, snippet, social). Since
+	 * Rank Math 1.0.284 its REST updateMeta enforces it per meta key
+	 * (Rest_Helper::can_edit_meta_key()); before that only its metabox hid
+	 * the tabs. Being able to edit the post is not enough: by default an
+	 * editor has no onpage_advanced (robots, canonical) and a contributor
+	 * has no On-Page capability at all. Rank Math silently skips a key the
+	 * user may not edit; the bridge refuses the call instead and names the
+	 * keys, so a caller never believes a skipped write went through.
+	 *
+	 * @param string[] $meta_keys rank_math_* keys the call would write.
+	 * @return true|\WP_Error
+	 */
+	public static function rank_math_meta_permission( array $meta_keys ) {
+		$denied = array();
+		foreach ( array_unique( $meta_keys ) as $key ) {
+			if ( ! self::can_edit_rank_math_meta_key( (string) $key ) ) {
+				$denied[] = (string) $key;
+			}
+		}
+		if ( ! $denied ) {
+			return true;
+		}
+		return new \WP_Error(
+			'rank_math_capability',
+			sprintf(
+				/* translators: %s: comma-separated meta keys */
+				__( 'Rank Math does not let this user edit %s: its Role Manager gives the matching On-Page capability (general, advanced, snippet or social) to other roles only. Nothing was written.', 'rank-math-mcp-ability' ),
+				implode( ', ', $denied )
+			)
+		);
+	}
+
+	private static function can_edit_rank_math_meta_key( string $meta_key ): bool {
+		if ( class_exists( '\\RankMath\\Rest\\Rest_Helper' ) && method_exists( '\\RankMath\\Rest\\Rest_Helper', 'can_edit_meta_key' ) ) {
+			return (bool) \RankMath\Rest\Rest_Helper::can_edit_meta_key( $meta_key );
+		}
+		// Rank Math before 1.0.284: the same mapping, as its metabox applies it.
+		$key = (string) preg_replace( '/^rank_math_/', '', $meta_key );
+		$cap = 'onpage_general';
+		if ( in_array( $key, array( 'robots', 'advanced_robots', 'canonical_url', 'breadcrumb_title' ), true ) ) {
+			$cap = 'onpage_advanced';
+		} elseif ( 0 === strpos( $key, 'facebook_' ) || 0 === strpos( $key, 'twitter_' ) ) {
+			$cap = 'onpage_social';
+		} elseif ( 0 === strpos( $key, 'snippet_' ) || 'rich_snippet' === $key || 0 === strpos( $key, 'schema' ) || 0 === strpos( $key, 'delete_' ) ) {
+			$cap = 'onpage_snippet';
+		}
+		return current_user_can( 'rank_math_' . $cap );
+	}
+
+	/**
+	 * Stores one post SEO meta value the way Rank Math's REST updateMeta
+	 * does: Rank Math's own field sanitiser (Rest\Sanitize), then
+	 * update_post_meta() with its result as is. Since 1.0.284 that
+	 * sanitiser also strips entity-encoded tags from titles and
+	 * descriptions and removes [ ] { } " \ from the focus keyword. Returns
+	 * false when Rank Math's sanitiser is not loadable, so the caller keeps
+	 * its own path.
+	 */
+	public static function rank_math_store_meta( int $post_id, string $meta_key, $value ): bool {
+		if ( ! class_exists( '\\RankMath\\Rest\\Sanitize' ) ) {
+			return false;
+		}
+		update_post_meta( $post_id, $meta_key, \RankMath\Rest\Sanitize::get()->sanitize( $meta_key, $value ) );
+		return true;
 	}
 
 	/**
