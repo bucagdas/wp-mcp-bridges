@@ -1,0 +1,16 @@
+{
+    "name": "WPCode MCP Ability",
+    "slug": "wpcode-mcp-ability",
+    "version": "0.1.0",
+    "author": "bucagdas",
+    "homepage": "https://github.com/bucagdas/wp-mcp-bridges/tree/main/wpcode-mcp-ability",
+    "requires": "6.9",
+    "tested": "7.2",
+    "requires_php": "8.0",
+    "download_url": "https://github.com/bucagdas/wp-mcp-bridges/releases/download/wpcode-mcp-ability-v0.1.0/wpcode-mcp-ability.zip",
+    "last_updated": "2026-12-11 10:37:13",
+    "sections": {
+        "description": "WPCode (Insert Headers and Footers) abilities for MCP. Snippets (list, read, create, update, activate, duplicate, trash, restore, delete, bulk actions, export and import), insert locations and conditional logic, header and footer code, settings, snippet errors and error logs, and where a snippet's shortcode is used. Follows WPCode's own \"AI & Automation Access\" switch; PHP snippets also need WPCODE_MCP_ENABLE_CODE_WRITES.",
+        "changelog": "<h4>0.1.0</h4><ul><li>First release: 27 abilities for WPCode (Insert Headers and Footers + Custom Code Snippets) 2.4.3 - snippets, conditional logic, export/import, errors and logs, header and footer code, settings.</li></ul>"
+    }
+}
