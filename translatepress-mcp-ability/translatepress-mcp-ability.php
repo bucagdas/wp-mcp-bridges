@@ -2,8 +2,8 @@
 /**
  * Plugin Name: TranslatePress MCP Ability
  * Plugin URI: https://github.com/bucagdas/wp-mcp-bridges/tree/main/translatepress-mcp-ability
- * Description: TranslatePress abilities for MCP. Status, settings, language URLs and hreflang, translation coverage per language and per post, translation search, gettext translations, and saving page-string translations the way the TranslatePress editor does.
- * Version: 0.2.0
+ * Description: TranslatePress abilities for MCP. Status, settings, language URLs and hreflang, translation coverage per language and per post, translation search, gettext translations, saving page-string translations the way the TranslatePress editor does, and scanning a page so TranslatePress registers its new strings.
+ * Version: 0.3.0
  * Requires at least: 7.0
  * Requires PHP: 8.0
  * Author: bucagdas
@@ -23,6 +23,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 require_once __DIR__ . '/includes/abilities-settings.php';
 require_once __DIR__ . '/includes/abilities-translations.php';
 require_once __DIR__ . '/includes/abilities-write.php';
+require_once __DIR__ . '/includes/abilities-scan.php';
 
 require_once __DIR__ . '/includes/plugin-update-checker/plugin-update-checker.php';
 \YahnisElsts\PluginUpdateChecker\v5p7\PucFactory::buildUpdateChecker(
@@ -99,6 +100,7 @@ class Plugin {
 		Settings::register();
 		Translations::register();
 		Writes::register();
+		Scan::register();
 	}
 
 	// ---------------------------------------------------------------------
