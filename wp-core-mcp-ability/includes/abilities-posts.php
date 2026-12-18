@@ -1051,10 +1051,23 @@ class Posts {
 	 */
 	private static function context_snippet( string $text, int $offset, int $length ): string {
 		$pad   = 40;
+		$size  = strlen( $text );
 		$start = max( 0, $offset - $pad );
-		$end   = min( strlen( $text ), $offset + $length + $pad );
-		$snip  = substr( $text, $start, $end - $start );
-		return ( $start > 0 ? '…' : '' ) . $snip . ( $end < strlen( $text ) ? '…' : '' );
+		$end   = min( $size, $offset + $length + $pad );
+		// The offsets are bytes. Widen both ends to whole UTF-8 characters:
+		// a cut through a multibyte character (Turkish ı, ş, ğ...) left
+		// invalid UTF-8 in the response, which the MCP adapter cannot
+		// encode and reports only as "Failed to execute tool" (measured
+		// 2026-12-18, dry runs on Turkish pages).
+		while ( $start > 0 && 0x80 === ( ord( $text[ $start ] ) & 0xC0 ) ) {
+			--$start;
+		}
+		while ( $end < $size && 0x80 === ( ord( $text[ $end ] ) & 0xC0 ) ) {
+			++$end;
+		}
+		// Content that is already invalid UTF-8 must not break the response either.
+		$snip = wp_check_invalid_utf8( substr( $text, $start, $end - $start ), true );
+		return ( $start > 0 ? '…' : '' ) . $snip . ( $end < $size ? '…' : '' );
 	}
 
 	/**
