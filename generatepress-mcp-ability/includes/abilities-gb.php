@@ -1179,7 +1179,28 @@ class GB {
 			return $new_content;
 		}
 
-		$mismatch = self::find_media_block_mismatch( parse_blocks( $new_content ) );
+		$found = self::find_media_block_mismatches( parse_blocks( $new_content ) );
+		if ( ! $found ) {
+			return $new_content;
+		}
+		// Refuse only mismatches this write introduces. One that was
+		// already in the stored content, unchanged, is not caused by the
+		// write; refusing it blocked unrelated patches on pages with an
+		// old desynced media block (field report, December 2026).
+		$old_content = $post instanceof \WP_Post ? (string) $post->post_content : '';
+		$existing    = array();
+		if ( false !== strpos( $old_content, 'wp:generateblocks/media' ) ) {
+			foreach ( self::find_media_block_mismatches( parse_blocks( $old_content ) ) as $old ) {
+				$existing[ self::mismatch_key( $old ) ] = true;
+			}
+		}
+		$mismatch = null;
+		foreach ( $found as $candidate ) {
+			if ( ! isset( $existing[ self::mismatch_key( $candidate ) ] ) ) {
+				$mismatch = $candidate;
+				break;
+			}
+		}
 		if ( null === $mismatch ) {
 			return $new_content;
 		}
@@ -1209,7 +1230,8 @@ class GB {
 	 *
 	 * @return array{block_name:string,unique_id:string,attribute:string,json_value:string,html_value:string}|null
 	 */
-	private static function find_media_block_mismatch( array $blocks ): ?array {
+	private static function find_media_block_mismatches( array $blocks ): array {
+		$found = array();
 		foreach ( $blocks as $block ) {
 			if ( 'generateblocks/media' === ( $block['blockName'] ?? null ) ) {
 				$html_attrs = (array) ( $block['attrs']['htmlAttributes'] ?? array() );
@@ -1220,16 +1242,17 @@ class GB {
 					}
 					$pattern = '/\s' . preg_quote( (string) $attr, '/' ) . '="([^"]*)"/';
 					if ( ! preg_match( $pattern, $inner_html, $m ) ) {
-						return array(
+						$found[] = array(
 							'block_name' => $block['blockName'],
 							'unique_id'  => (string) ( $block['attrs']['uniqueId'] ?? '(unknown)' ),
 							'attribute'  => (string) $attr,
 							'json_value' => (string) $expected_value,
 							'html_value' => '(attribute missing from rendered HTML)',
 						);
+						continue;
 					}
 					if ( $m[1] !== (string) $expected_value ) {
-						return array(
+						$found[] = array(
 							'block_name' => $block['blockName'],
 							'unique_id'  => (string) ( $block['attrs']['uniqueId'] ?? '(unknown)' ),
 							'attribute'  => (string) $attr,
@@ -1240,13 +1263,15 @@ class GB {
 				}
 			}
 			if ( ! empty( $block['innerBlocks'] ) ) {
-				$nested = self::find_media_block_mismatch( $block['innerBlocks'] );
-				if ( null !== $nested ) {
-					return $nested;
-				}
+				$found = array_merge( $found, self::find_media_block_mismatches( $block['innerBlocks'] ) );
 			}
 		}
-		return null;
+		return $found;
+	}
+
+	/** Identity of a mismatch, to tell an existing one from a new one. */
+	private static function mismatch_key( array $m ): string {
+		return md5( wp_json_encode( array( $m['unique_id'], $m['attribute'], $m['json_value'], $m['html_value'] ) ) );
 	}
 
 	// ---------------------------------------------------------------------
