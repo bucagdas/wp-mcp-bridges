@@ -27,7 +27,7 @@ class Customers {
 			'wc-mcp/list-customers',
 			array(
 				'label'               => __( 'List customers', 'wc-mcp-ability' ),
-				'description'         => __( 'Lists WooCommerce customers (WordPress users). Filter by role (default "customer") and a search term matched against name/email/username.', 'wc-mcp-ability' ),
+				'description'         => __( 'Lists WooCommerce customers (WordPress users). Filter by role (default "customer") and a search term matched against name/email/username. WooCommerce 11.4+ also has woocommerce/customers-query, which also lists guest customers with order counts and totals from WooCommerce Analytics; this verb lists WordPress users and filters by role.', 'wc-mcp-ability' ),
 				'category'            => Plugin::CATEGORY,
 				'input_schema'        => array(
 					'type'                 => array( 'object', 'null' ),
@@ -138,7 +138,7 @@ class Customers {
 			'wc-mcp/update-customer',
 			array(
 				'label'               => __( 'Update a customer', 'wc-mcp-ability' ),
-				'description'         => __( 'Updates one or more fields of an existing customer: email, first_name, last_name, billing, shipping. Provide only the fields to change. Password is not settable through this ability (use WordPress\'s own password-reset flow).', 'wc-mcp-ability' ),
+				'description'         => __( 'Updates one or more fields of an existing customer: email, first_name, last_name, billing, shipping. Provide only the fields to change. Password is not settable through this ability (use WordPress\'s own password-reset flow). WooCommerce 11.4+ also has woocommerce/customer-update for names and addresses; this verb can also change the email.', 'wc-mcp-ability' ),
 				'category'            => Plugin::CATEGORY,
 				'input_schema'        => array(
 					'type'                 => 'object',

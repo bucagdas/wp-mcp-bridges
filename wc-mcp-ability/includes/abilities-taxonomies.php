@@ -20,7 +20,7 @@ class Taxonomies {
 			'wc-mcp/list-product-categories',
 			array(
 				'label'               => __( 'List product categories', 'wc-mcp-ability' ),
-				'description'         => __( 'Returns all WooCommerce product categories with id, name, slug, parent, description and product count.', 'wc-mcp-ability' ),
+				'description'         => __( 'Returns all WooCommerce product categories with id, name, slug, parent, description and product count. WooCommerce 11.4+ also has woocommerce/product-terms-query, which also covers tags, brands and attribute terms.', 'wc-mcp-ability' ),
 				'category'            => Plugin::CATEGORY,
 				'input_schema'        => array(
 					'type'                 => array( 'object', 'null' ),
@@ -58,7 +58,7 @@ class Taxonomies {
 			'wc-mcp/create-product-category',
 			array(
 				'label'               => __( 'Create product category', 'wc-mcp-ability' ),
-				'description'         => __( 'Creates a new WooCommerce product category. The name is required; slug, description and parent are optional.', 'wc-mcp-ability' ),
+				'description'         => __( 'Creates a new WooCommerce product category. The name is required; slug, description and parent are optional. WooCommerce 11.4+ also has woocommerce/product-term-create, which also covers tags, brands and attribute terms.', 'wc-mcp-ability' ),
 				'category'            => Plugin::CATEGORY,
 				'input_schema'        => array(
 					'type'                 => 'object',
@@ -98,7 +98,7 @@ class Taxonomies {
 			'wc-mcp/update-product-category',
 			array(
 				'label'               => __( 'Update product category', 'wc-mcp-ability' ),
-				'description'         => __( 'Updates an existing WooCommerce product category identified by id. Provide only the fields to change.', 'wc-mcp-ability' ),
+				'description'         => __( 'Updates an existing WooCommerce product category identified by id. Provide only the fields to change. WooCommerce 11.4+ also has woocommerce/product-term-update, which also covers tags, brands and attribute terms.', 'wc-mcp-ability' ),
 				'category'            => Plugin::CATEGORY,
 				'input_schema'        => array(
 					'type'                 => 'object',
@@ -174,7 +174,7 @@ class Taxonomies {
 			'wc-mcp/list-product-tags',
 			array(
 				'label'               => __( 'List product tags', 'wc-mcp-ability' ),
-				'description'         => __( 'Returns all WooCommerce product tags with id, name, slug, description and product count.', 'wc-mcp-ability' ),
+				'description'         => __( 'Returns all WooCommerce product tags with id, name, slug, description and product count. WooCommerce 11.4+ also has woocommerce/product-terms-query, which also covers categories, brands and attribute terms.', 'wc-mcp-ability' ),
 				'category'            => Plugin::CATEGORY,
 				'input_schema'        => array(
 					'type'                 => array( 'object', 'null' ),
@@ -208,7 +208,7 @@ class Taxonomies {
 			'wc-mcp/create-product-tag',
 			array(
 				'label'               => __( 'Create product tag', 'wc-mcp-ability' ),
-				'description'         => __( 'Creates a new WooCommerce product tag. The name is required; slug and description are optional.', 'wc-mcp-ability' ),
+				'description'         => __( 'Creates a new WooCommerce product tag. The name is required; slug and description are optional. WooCommerce 11.4+ also has woocommerce/product-term-create, which also covers categories, brands and attribute terms.', 'wc-mcp-ability' ),
 				'category'            => Plugin::CATEGORY,
 				'input_schema'        => array(
 					'type'                 => 'object',
@@ -244,7 +244,7 @@ class Taxonomies {
 			'wc-mcp/update-product-tag',
 			array(
 				'label'               => __( 'Update product tag', 'wc-mcp-ability' ),
-				'description'         => __( 'Updates an existing WooCommerce product tag identified by id. Provide only the fields to change.', 'wc-mcp-ability' ),
+				'description'         => __( 'Updates an existing WooCommerce product tag identified by id. Provide only the fields to change. WooCommerce 11.4+ also has woocommerce/product-term-update, which also covers categories, brands and attribute terms.', 'wc-mcp-ability' ),
 				'category'            => Plugin::CATEGORY,
 				'input_schema'        => array(
 					'type'                 => 'object',

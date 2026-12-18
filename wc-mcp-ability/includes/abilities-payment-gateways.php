@@ -35,7 +35,7 @@ class PaymentGateways {
 			'wc-mcp/list-payment-gateways',
 			array(
 				'label'               => __( 'List payment gateways', 'wc-mcp-ability' ),
-				'description'         => __( 'Lists all registered WooCommerce payment gateways (id, title, description, enabled, order) plus their settings fields. Secret-shaped settings (API keys, secrets, tokens) are redacted the same way wc-request redacts them — this is read-only and never returns credentials.', 'wc-mcp-ability' ),
+				'description'         => __( 'Lists all registered WooCommerce payment gateways (id, title, description, enabled, order) plus their settings fields. Secret-shaped settings (API keys, secrets, tokens) are redacted the same way wc-request redacts them — this is read-only and never returns credentials. WooCommerce 11.4+ also has woocommerce/payment-gateways-query, which returns the same list.', 'wc-mcp-ability' ),
 				'category'            => Plugin::CATEGORY,
 				'input_schema'        => array(
 					'type'                 => array( 'object', 'null' ),
@@ -61,7 +61,7 @@ class PaymentGateways {
 			'wc-mcp/toggle-payment-gateway',
 			array(
 				'label'               => __( 'Enable or disable a payment gateway', 'wc-mcp-ability' ),
-				'description'         => __( 'Enables or disables one payment gateway by id (e.g. "bacs", "cheque", "cod", or a third-party gateway\'s id). Only the enabled flag is written — this ability never writes gateway settings/credentials (use wp-admin for API key configuration). Requires confirm: true — disabling a gateway can block checkout for any customer who relied on it. Returns {old,new} for the enabled state, read back after the write.', 'wc-mcp-ability' ),
+				'description'         => __( 'Enables or disables one payment gateway by id (e.g. "bacs", "cheque", "cod", or a third-party gateway\'s id). Only the enabled flag is written — this ability never writes gateway settings/credentials (use wp-admin for API key configuration). Requires confirm: true — disabling a gateway can block checkout for any customer who relied on it. Returns {old,new} for the enabled state, read back after the write. WooCommerce 11.4+ also has woocommerce/payment-gateway-update, which can also change the checkout title and position; this verb only turns a gateway on or off and requires confirm.', 'wc-mcp-ability' ),
 				'category'            => Plugin::CATEGORY,
 				'input_schema'        => array(
 					'type'                 => 'object',

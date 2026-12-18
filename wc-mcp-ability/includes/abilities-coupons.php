@@ -49,7 +49,7 @@ class Coupons {
 			'wc-mcp/list-coupons',
 			array(
 				'label'               => __( 'List coupons', 'wc-mcp-ability' ),
-				'description'         => __( 'Lists WooCommerce coupons with code, discount_type, amount, status and usage_count. Filter by search term (matches code) and status.', 'wc-mcp-ability' ),
+				'description'         => __( 'Lists WooCommerce coupons with code, discount_type, amount, status and usage_count. Filter by search term (matches code) and status. WooCommerce 11.4+ also has woocommerce/coupons-query, which can also filter by a list of ids, an exact code and the discount type.', 'wc-mcp-ability' ),
 				'category'            => Plugin::CATEGORY,
 				'input_schema'        => array(
 					'type'                 => array( 'object', 'null' ),
@@ -121,7 +121,7 @@ class Coupons {
 			'wc-mcp/create-coupon',
 			array(
 				'label'               => __( 'Create a coupon', 'wc-mcp-ability' ),
-				'description'         => __( 'Creates a new WooCommerce coupon. code is required and must not already be in use. discount_type defaults to "fixed_cart"; amount defaults to "0". All restriction/usage fields (product_ids, usage_limit, minimum_amount, email_restrictions, ...) are optional.', 'wc-mcp-ability' ),
+				'description'         => __( 'Creates a new WooCommerce coupon. code is required and must not already be in use. discount_type defaults to "fixed_cart"; amount defaults to "0". All restriction/usage fields (product_ids, usage_limit, minimum_amount, email_restrictions, ...) are optional. WooCommerce 11.4+ also has woocommerce/coupon-create; this verb also sets product and category restrictions (product_ids, excluded_product_ids, product_categories, excluded_product_categories, exclude_sale_items, limit_usage_to_x_items).', 'wc-mcp-ability' ),
 				'category'            => Plugin::CATEGORY,
 				'input_schema'        => array(
 					'type'                 => 'object',
@@ -143,7 +143,7 @@ class Coupons {
 			'wc-mcp/update-coupon',
 			array(
 				'label'               => __( 'Update a coupon', 'wc-mcp-ability' ),
-				'description'         => __( 'Updates one or more fields of an existing coupon identified by id. Provide only the fields to change. Returns {old,new} per changed field, read back after the write.', 'wc-mcp-ability' ),
+				'description'         => __( 'Updates one or more fields of an existing coupon identified by id. Provide only the fields to change. Returns {old,new} per changed field, read back after the write. WooCommerce 11.4+ also has woocommerce/coupon-update; this verb also changes product and category restrictions (product_ids, excluded_product_ids, product_categories, excluded_product_categories, exclude_sale_items, limit_usage_to_x_items) and returns {old, new} per field.', 'wc-mcp-ability' ),
 				'category'            => Plugin::CATEGORY,
 				'input_schema'        => array(
 					'type'                 => 'object',
