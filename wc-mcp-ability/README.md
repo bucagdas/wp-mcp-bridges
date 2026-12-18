@@ -158,6 +158,10 @@ curl -u 'USER:APP_PASSWORD' -X DELETE \
 
 All writes read the value back after writing and return `{old, new}`. Destructive verbs require `confirm: true`.
 
+### WooCommerce's own abilities
+
+WooCommerce 11.4 and newer registers 46 abilities of its own (`woocommerce/*`), also visible to MCP clients. Fifteen verbs here overlap with them (coupons, customers, orders, refunds, payment gateways, product categories and tags); each of those verbs names its WooCommerce counterpart in its description and says what differs, so an agent can pick either. Deletes, variations, permalinks, features, refund previews, product images and term assignment exist only here.
+
 ## Permissions & security
 
 All abilities require the `manage_woocommerce` capability and run **as the authenticated WordPress user**.
@@ -166,11 +170,12 @@ All abilities require the `manage_woocommerce` capability and run **as the authe
 
 ## Tested versions
 
-Last verified 4 September 2026.
+Last verified 18 December 2026.
 
-- WordPress: 7.1
-- WooCommerce: 11.1.0
-- WordPress MCP Adapter: 0.6.1
+- WordPress: 7.2
+- WooCommerce: 11.4.1
+- WordPress MCP Adapter: 0.7.4
+
 
 ## About this fork
 

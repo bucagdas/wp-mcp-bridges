@@ -110,12 +110,13 @@ All writes read the value back after writing and return `{old, new}`. Destructiv
 
 ## Tested versions
 
-- WordPress: 7.0
-- GeneratePress theme: 3.6
-- GP Premium: 2.5
-- GenerateBlocks: 2.4
-- GenerateBlocks Pro: 2.7
-- WordPress MCP Adapter: 0.5.0
+- WordPress: 7.2
+- GeneratePress theme: 3.6.1
+- GP Premium: 2.5.6
+- GenerateBlocks: 2.5.2
+- GenerateBlocks Pro: 2.7.0
+- WordPress MCP Adapter: 0.7.4
+
 
 ## License
 

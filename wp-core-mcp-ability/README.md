@@ -117,8 +117,9 @@ All writes read the value back after writing and return `{old, new}`. Destructiv
 
 ## Tested versions
 
-- WordPress: 7.1
-- WordPress MCP Adapter: 0.5.0
+- WordPress: 7.2
+- WordPress MCP Adapter: 0.7.4
+
 
 ## License
 
