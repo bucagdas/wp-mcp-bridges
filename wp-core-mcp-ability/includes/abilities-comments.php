@@ -87,7 +87,7 @@ class Comments {
 			'wp-core-mcp/create-comment',
 			array(
 				'label'               => __( 'Create a comment', 'wp-core-mcp-ability' ),
-				'description'         => __( 'Adds a comment to a post. content and post_id are required. When called by a logged-in user, author fields default to their profile; author_name/author_email can be set explicitly. New comments are held for moderation by default; pass status "approve" to publish immediately.', 'wp-core-mcp-ability' ),
+				'description'         => __( 'Adds a comment to a post. content and post_id are required. When called by a logged-in user, author fields default to their profile; author_name/author_email can be set explicitly. New comments are held for moderation by default; pass status "approve" to publish immediately. parent makes it a reply to another comment on the same post.', 'wp-core-mcp-ability' ),
 				'category'            => Plugin::CATEGORY,
 				'input_schema'        => array(
 					'type'                 => 'object',
@@ -104,6 +104,11 @@ class Comments {
 						),
 						'author_name'  => array( 'type' => 'string' ),
 						'author_email' => array( 'type' => 'string' ),
+						'parent'       => array(
+							'type'        => 'integer',
+							'minimum'     => 0,
+							'description' => 'Reply to this comment id (must be on the same post). Default 0 (top level).',
+						),
 						'status'       => array(
 							'type'        => 'string',
 							'enum'        => array( 'hold', 'approve' ),
@@ -266,9 +271,18 @@ class Comments {
 			return new \WP_Error( 'post_not_found', __( 'No post exists with the given ID.', 'wp-core-mcp-ability' ) );
 		}
 
+		$parent = isset( $input['parent'] ) ? (int) $input['parent'] : 0;
+		if ( $parent > 0 ) {
+			$parent_comment = get_comment( $parent );
+			if ( ! $parent_comment || (int) $parent_comment->comment_post_ID !== (int) $post->ID ) {
+				return new \WP_Error( 'invalid_parent', __( 'parent must be a comment on the same post.', 'wp-core-mcp-ability' ) );
+			}
+		}
+
 		$user = wp_get_current_user();
 
 		$args = array(
+			'comment_parent'       => $parent,
 			'comment_post_ID'      => $post->ID,
 			'comment_content'      => (string) $input['content'],
 			'comment_author'       => isset( $input['author_name'] ) ? (string) $input['author_name'] : $user->display_name,

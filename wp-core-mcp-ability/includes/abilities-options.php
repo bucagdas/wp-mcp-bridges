@@ -19,7 +19,7 @@ class Options {
 			'wp-core-mcp/get-option',
 			array(
 				'label'               => __( 'Get a site option', 'wp-core-mcp-ability' ),
-				'description'         => __( 'Returns the value of one whitelisted WordPress option (site identity, reading, discussion, permalink settings). Only options on a fixed whitelist are readable; everything else — including any option matching a sensitive-key pattern — is refused. Use list-options to see the full whitelist and current values.', 'wp-core-mcp-ability' ),
+				'description'         => __( 'Returns the value of one whitelisted WordPress option (site identity, reading, discussion, permalink settings). Only options on a fixed whitelist are readable; everything else — including any option matching a sensitive-key pattern — is refused. Use list-options to see the full whitelist and current values. WordPress 7.2\'s own core/settings-get returns the settings registered for REST; this whitelist also covers options that are not (media sizes, comment moderation, default role).', 'wp-core-mcp-ability' ),
 				'category'            => Plugin::CATEGORY,
 				'input_schema'        => array(
 					'type'                 => 'object',

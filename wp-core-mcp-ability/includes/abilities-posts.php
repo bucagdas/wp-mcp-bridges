@@ -22,7 +22,7 @@ class Posts {
 			'wp-core-mcp/list-posts',
 			array(
 				'label'               => __( 'List posts', 'wp-core-mcp-ability' ),
-				'description'         => __( 'Lists posts of any public post type (post, page, attachment, or any custom post type registered public or show_in_rest). Filter by status and search term. A caller without the post type\'s edit_others_posts capability (an author or contributor, for example) gets only their own posts for any status other than publish, including any; use status publish to list everyone\'s published posts.', 'wp-core-mcp-ability' ),
+				'description'         => __( 'Lists posts of any public post type (post, page, attachment, or any custom post type registered public or show_in_rest). Filter by status, search term, author or one taxonomy term; sort by date, modified, title, menu_order or id. A caller without the post type\'s edit_others_posts capability (an author or contributor, for example) gets only their own posts for any status other than publish, including any; use status publish to list everyone\'s published posts. WordPress 7.2\'s own core/content-query lists posts by exact id/slug/status/author/parent; this one adds full-text search, term filters and sorting.', 'wp-core-mcp-ability' ),
 				'category'            => Plugin::CATEGORY,
 				'input_schema'        => array(
 					'type'                 => array( 'object', 'null' ),
@@ -40,6 +40,32 @@ class Posts {
 						'search'    => array(
 							'type'        => 'string',
 							'description' => 'Search term.',
+						),
+						'author'    => array(
+							'type'        => 'integer',
+							'minimum'     => 1,
+							'description' => 'Only posts by this user id.',
+						),
+						'taxonomy'  => array(
+							'type'        => 'string',
+							'description' => 'With term: only posts that have this term, e.g. "category".',
+						),
+						'term'      => array(
+							'type'        => 'integer',
+							'minimum'     => 1,
+							'description' => 'Term id in taxonomy (both are needed).',
+						),
+						'orderby'   => array(
+							'type'        => 'string',
+							'enum'        => array( 'date', 'modified', 'title', 'menu_order', 'id' ),
+							'default'     => 'date',
+							'description' => 'Sort field. Default "date".',
+						),
+						'order'     => array(
+							'type'        => 'string',
+							'enum'        => array( 'asc', 'desc' ),
+							'default'     => 'desc',
+							'description' => 'Sort direction. Default "desc".',
 						),
 						'per_page'  => array(
 							'type'        => 'integer',
@@ -99,7 +125,7 @@ class Posts {
 			'wp-core-mcp/create-post',
 			array(
 				'label'               => __( 'Create a post', 'wp-core-mcp-ability' ),
-				'description'         => __( 'Creates a new post of the given post type. title is required; content, excerpt, status (default "draft") and parent (hierarchical types only) are optional. Setting status to "publish", "private" or "future" additionally requires the publish_posts capability for this post type (checked before creation, since there is no post ID yet); "future" additionally requires date to be a genuinely future datetime — WordPress silently treats a "future" status with a non-future (or missing) date as an immediate publish, which would otherwise let a caller reach the same live-content result the publish_posts check exists to gate.', 'wp-core-mcp-ability' ),
+				'description'         => __( 'Creates a new post of the given post type. title is required; content, excerpt, status (default "draft") parent (hierarchical types only), slug, author, menu_order, comment_status, ping_status, sticky, featured_media and terms (taxonomy => term ids) are optional. Setting status to "publish", "private" or "future" additionally requires the publish_posts capability for this post type (checked before creation, since there is no post ID yet); "future" additionally requires date to be a genuinely future datetime — WordPress silently treats a "future" status with a non-future (or missing) date as an immediate publish, which would otherwise let a caller reach the same live-content result the publish_posts check exists to gate.', 'wp-core-mcp-ability' ),
 				'category'            => Plugin::CATEGORY,
 				'input_schema'        => array(
 					'type'                 => 'object',
@@ -137,7 +163,7 @@ class Posts {
 							'minimum'     => 0,
 							'description' => 'Parent post id (hierarchical post types only).',
 						),
-					),
+					) + PostFields::schema(),
 					'required'             => array( 'title' ),
 					'additionalProperties' => false,
 				),
@@ -155,7 +181,7 @@ class Posts {
 			'wp-core-mcp/update-post',
 			array(
 				'label'               => __( 'Update a post', 'wp-core-mcp-ability' ),
-				'description'         => __( 'Updates one or more core fields of an existing post: title, content, excerpt, status, date, parent. Setting status to "publish", "private" or "future" additionally requires the publish_post capability for this post; "future" additionally requires date to be a genuinely future datetime (see create-post for why). status never accepts "trash" — use delete-post for that, which has its own confirm gate and capability check; allowing it here would be a second, less-guarded path to the same effect. When content is given and would desynchronize a Gutenberg block\'s JSON attributes from its rendered HTML (as flagged by another installed bridge — see force_unsynced_blocks), the write is refused with the specific block/attribute named. Returns {old,new} per changed field, read back after the write.', 'wp-core-mcp-ability' ),
+				'description'         => __( 'Updates one or more fields of an existing post: title, content, excerpt, status, date, parent, slug, author, menu_order, comment_status, ping_status, sticky, featured_media, terms (taxonomy => term ids; replaces that taxonomy\'s terms). Setting status to "publish", "private" or "future" additionally requires the publish_post capability for this post; "future" additionally requires date to be a genuinely future datetime (see create-post for why). status never accepts "trash" — use delete-post for that, which has its own confirm gate and capability check; allowing it here would be a second, less-guarded path to the same effect. When content is given and would desynchronize a Gutenberg block\'s JSON attributes from its rendered HTML (as flagged by another installed bridge — see force_unsynced_blocks), the write is refused with the specific block/attribute named. Returns {old,new} per changed field, read back after the write.', 'wp-core-mcp-ability' ),
 				'category'            => Plugin::CATEGORY,
 				'input_schema'        => array(
 					'type'                 => 'object',
@@ -183,7 +209,7 @@ class Posts {
 							'default'     => false,
 							'description' => 'When content is given and would leave a Gutenberg block\'s JSON attributes and rendered HTML disagreeing (e.g. a GenerateBlocks media block\'s src), the write is refused by default. Pass true to write anyway when the mismatch is intentional.',
 						),
-					),
+					) + PostFields::schema(),
 					'required'             => array( 'id' ),
 					'additionalProperties' => false,
 				),
@@ -586,10 +612,10 @@ class Posts {
 		if ( ! current_user_can( $obj->cap->create_posts ?? $obj->cap->edit_posts ) ) {
 			return false;
 		}
-		if ( isset( $input['status'] ) && in_array( $input['status'], self::ELEVATED_STATUSES, true ) ) {
-			return current_user_can( $obj->cap->publish_posts );
+		if ( isset( $input['status'] ) && in_array( $input['status'], self::ELEVATED_STATUSES, true ) && ! current_user_can( $obj->cap->publish_posts ) ) {
+			return false;
 		}
-		return true;
+		return PostFields::permission( $input, $post_type );
 	}
 
 	public static function permission_edit_post( $input = null ) {
@@ -604,10 +630,10 @@ class Posts {
 		if ( ! current_user_can( 'edit_post', $id ) ) {
 			return false;
 		}
-		if ( isset( $input['status'] ) && in_array( $input['status'], self::ELEVATED_STATUSES, true ) ) {
-			return current_user_can( 'publish_post', $id );
+		if ( isset( $input['status'] ) && in_array( $input['status'], self::ELEVATED_STATUSES, true ) && ! current_user_can( 'publish_post', $id ) ) {
+			return false;
 		}
-		return true;
+		return PostFields::permission( $input, $post->post_type );
 	}
 
 	public static function permission_delete_post( $input = null ) {
@@ -666,11 +692,27 @@ class Posts {
 			'post_status'    => isset( $input['status'] ) ? (string) $input['status'] : 'publish',
 			'posts_per_page' => $per_page,
 			'paged'          => $page,
-			'orderby'        => 'date',
-			'order'          => 'DESC',
+			'orderby'        => 'id' === ( $input['orderby'] ?? '' ) ? 'ID' : (string) ( $input['orderby'] ?? 'date' ),
+			'order'          => 'asc' === ( $input['order'] ?? 'desc' ) ? 'ASC' : 'DESC',
 		);
 		if ( ! empty( $input['search'] ) ) {
 			$args['s'] = (string) $input['search'];
+		}
+		if ( ! empty( $input['author'] ) ) {
+			$args['author'] = (int) $input['author'];
+		}
+		if ( ! empty( $input['taxonomy'] ) || ! empty( $input['term'] ) ) {
+			$taxonomy = (string) ( $input['taxonomy'] ?? '' );
+			if ( empty( $input['term'] ) || ! Plugin::is_allowed_taxonomy( $taxonomy ) ) {
+				return new \WP_Error( 'invalid_term_filter', __( 'Give both taxonomy (a public taxonomy) and term (a term id).', 'wp-core-mcp-ability' ) );
+			}
+			$args['tax_query'] = array( // phpcs:ignore WordPress.DB.SlowDBQuery
+				array(
+					'taxonomy' => $taxonomy,
+					'field'    => 'term_id',
+					'terms'    => (int) $input['term'],
+				),
+			);
 		}
 
 		// The verb asks for the post type's edit_posts, which authors and
@@ -726,7 +768,7 @@ class Posts {
 			'modified'  => $post->post_modified,
 			'parent'    => (int) $post->post_parent,
 			'permalink' => get_permalink( $post ),
-		);
+		) + PostFields::describe( $post );
 	}
 
 	/**
@@ -760,6 +802,10 @@ class Posts {
 		if ( is_wp_error( $date_check ) ) {
 			return $date_check;
 		}
+		$field_check = PostFields::validate( $input, $post_type );
+		if ( $field_check ) {
+			return $field_check;
+		}
 
 		$args = array(
 			'post_type'    => $post_type,
@@ -780,9 +826,14 @@ class Posts {
 		// literal backslash they contain (e.g. `-` in Gutenberg block
 		// JSON attributes becomes `u002d`), corrupting block validation.
 		// Confirmed empirically 2026-08-08; see docs/KOPRU-EKSIKLERI.md.
-		$id = wp_insert_post( wp_slash( $args ), true );
+		$args = PostFields::add_columns( $args, $input );
+		$id   = wp_insert_post( wp_slash( $args ), true );
 		if ( is_wp_error( $id ) ) {
 			return $id;
+		}
+		$relations = PostFields::apply_relations( (int) $id, $input );
+		if ( $relations ) {
+			return $relations;
 		}
 
 		return self::cb_get( array( 'id' => $id ) );
@@ -798,6 +849,11 @@ class Posts {
 		if ( is_wp_error( $date_check ) ) {
 			return $date_check;
 		}
+		$field_check = PostFields::validate( $input, $post->post_type );
+		if ( $field_check ) {
+			return $field_check;
+		}
+		$extra_old = PostFields::snapshot( $post, $input );
 
 		$field_map = array(
 			'title'   => 'post_title',
@@ -820,7 +876,8 @@ class Posts {
 			$updated['parent']     = array( 'old' => (int) $post->post_parent );
 		}
 
-		if ( empty( $updated ) ) {
+		$args = PostFields::add_columns( $args, $input );
+		if ( empty( $updated ) && empty( $extra_old ) ) {
 			return new \WP_Error( 'no_fields', __( 'Provide at least one field to change.', 'wp-core-mcp-ability' ) );
 		}
 
@@ -836,8 +893,16 @@ class Posts {
 		if ( is_wp_error( $result ) ) {
 			return $result;
 		}
+		$relations = PostFields::apply_relations( $id, $input );
+		if ( $relations ) {
+			return $relations;
+		}
 
 		$fresh = get_post( $id );
+		$extra_new = PostFields::snapshot( $fresh, $input );
+		foreach ( $extra_old as $key => $value ) {
+			$updated[ $key ] = array( 'old' => $value, 'new' => $extra_new[ $key ] ?? null );
+		}
 		foreach ( $field_map as $in_key => $post_key ) {
 			if ( isset( $updated[ $in_key ] ) ) {
 				$updated[ $in_key ]['new'] = $fresh->$post_key;

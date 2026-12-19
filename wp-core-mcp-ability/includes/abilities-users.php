@@ -19,7 +19,7 @@ class Users {
 			'wp-core-mcp/list-users',
 			array(
 				'label'               => __( 'List users', 'wp-core-mcp-ability' ),
-				'description'         => __( 'Lists site users. Filter by role and/or search term (matches login, email, display name). Never returns passwords or password hashes.', 'wp-core-mcp-ability' ),
+				'description'         => __( 'Lists site users. Filter by role and/or search term (matches login, email, display name). Never returns passwords or password hashes. WordPress 7.2\'s own core/users-query filters by exact ids/slugs/roles; this one adds a text search across login, email and display name.', 'wp-core-mcp-ability' ),
 				'category'            => Plugin::CATEGORY,
 				'input_schema'        => array(
 					'type'                 => array( 'object', 'null' ),

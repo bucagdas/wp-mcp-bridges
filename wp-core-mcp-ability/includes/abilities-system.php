@@ -4,8 +4,8 @@
  *
  * All read-only except flush-rewrite-rules, which is safe/idempotent
  * (regenerates the rewrite cache, does not change configuration).
- * Plugin/theme activation, installation and deletion are out of scope
- * — GOLDEN RULE 8 ("no installs") and the A6 code-writing-surface gate.
+ * Plugin/theme installation, activation, updates and deletion live in
+ * abilities-code.php, behind the WP_CORE_MCP_ENABLE_CODE_WRITES switch.
  *
  * @package WPCoreMCPAbility
  */
@@ -24,7 +24,7 @@ class System {
 			'wp-core-mcp/list-plugins',
 			array(
 				'label'               => __( 'List plugins', 'wp-core-mcp-ability' ),
-				'description'         => __( 'Lists installed plugins with name, version, active status and description. Read-only — this bridge never activates, deactivates, installs or deletes plugins.', 'wp-core-mcp-ability' ),
+				'description'         => __( 'Lists installed plugins with name, version, active status and description. Read-only. Installing, activating, updating and deleting plugins are separate abilities that exist only when wp-config.php defines WP_CORE_MCP_ENABLE_CODE_WRITES as true.', 'wp-core-mcp-ability' ),
 				'category'            => Plugin::CATEGORY,
 				'output_schema'       => array(
 					'type'        => 'object',

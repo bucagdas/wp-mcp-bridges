@@ -2,8 +2,10 @@
 /**
  * Plugin Name: WP Core MCP Ability
  * Plugin URI: https://github.com/bucagdas/wp-mcp-bridges/tree/main/wp-core-mcp-ability
- * Description: Full-coverage WordPress core abilities for MCP. Exposes WordPress's own native core/* abilities to MCP, plus generic options, posts, taxonomies/terms, comments and users CRUD.
- * Version: 1.3.13
+ * Description: Full-coverage WordPress core abilities for MCP: posts, terms, comments, users, media, menus, widgets, options, Customizer settings, cron, site health, caches and, behind a wp-config switch, plugin and theme installs and updates. Also exposes WordPress's own core/* abilities to MCP.
+ * Version: 1.4.0
+ * Abilities: 71
+ * Gated Abilities: 10
  * Requires at least: 7.0
  * Requires PHP: 8.0
  * Author: bucagdas
@@ -21,6 +23,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 require_once __DIR__ . '/includes/abilities-options.php';
 require_once __DIR__ . '/includes/abilities-posts.php';
+require_once __DIR__ . '/includes/abilities-posts-fields.php';
 require_once __DIR__ . '/includes/abilities-terms.php';
 require_once __DIR__ . '/includes/abilities-comments.php';
 require_once __DIR__ . '/includes/abilities-users.php';
@@ -28,6 +31,9 @@ require_once __DIR__ . '/includes/abilities-menus.php';
 require_once __DIR__ . '/includes/abilities-widgets.php';
 require_once __DIR__ . '/includes/abilities-media.php';
 require_once __DIR__ . '/includes/abilities-system.php';
+require_once __DIR__ . '/includes/abilities-code.php';
+require_once __DIR__ . '/includes/abilities-meta.php';
+require_once __DIR__ . '/includes/abilities-appearance.php';
 
 require_once __DIR__ . '/includes/plugin-update-checker/plugin-update-checker.php';
 \YahnisElsts\PluginUpdateChecker\v5p7\PucFactory::buildUpdateChecker(
@@ -85,6 +91,14 @@ class Plugin {
 		'permalink_structure', 'category_base', 'tag_base',
 		'show_on_front', 'page_on_front', 'page_for_posts',
 		'blog_public',
+		'default_category', 'default_post_format', 'posts_per_rss', 'rss_use_excerpt',
+		'require_name_email', 'comments_notify', 'moderation_notify',
+		'comment_moderation', 'comment_previously_approved', 'comment_max_links',
+		'moderation_keys', 'disallowed_keys', 'show_comments_cookies_opt_in',
+		'show_avatars', 'avatar_rating', 'avatar_default',
+		'thumbnail_size_w', 'thumbnail_size_h', 'thumbnail_crop',
+		'medium_size_w', 'medium_size_h', 'large_size_w', 'large_size_h',
+		'uploads_use_yearmonth_folders', 'site_icon', 'wp_page_for_privacy_policy',
 	);
 
 	/**
@@ -114,6 +128,14 @@ class Plugin {
 		'permalink_structure', 'category_base', 'tag_base',
 		'show_on_front', 'page_on_front', 'page_for_posts',
 		'blog_public',
+		'default_category', 'default_post_format', 'posts_per_rss', 'rss_use_excerpt',
+		'require_name_email', 'comments_notify', 'moderation_notify',
+		'comment_moderation', 'comment_previously_approved', 'comment_max_links',
+		'moderation_keys', 'disallowed_keys', 'show_comments_cookies_opt_in',
+		'show_avatars', 'avatar_rating', 'avatar_default',
+		'thumbnail_size_w', 'thumbnail_size_h', 'thumbnail_crop',
+		'medium_size_w', 'medium_size_h', 'large_size_w', 'large_size_h',
+		'uploads_use_yearmonth_folders', 'site_icon', 'wp_page_for_privacy_policy',
 	);
 
 	/**
@@ -135,8 +157,9 @@ class Plugin {
 	}
 
 	/**
-	 * WordPress's own core/get-site-info, core/get-user-info and
-	 * core/get-environment-info abilities exist but ship with no
+	 * WordPress's own core/get-site-info, core/get-user-info,
+	 * core/get-environment-info and (7.2+) core/settings-get,
+	 * core/users-query and core/content-query abilities exist but ship with no
 	 * meta.mcp.public / meta.public flag, so the MCP Adapter default
 	 * server never lists them. This bridge does not re-implement them
 	 * (that would violate the "don't duplicate native abilities" rule);
@@ -146,7 +169,7 @@ class Plugin {
 	 * unmodified.
 	 */
 	public static function expose_native_core_abilities( array $args, string $ability_name ): array {
-		$allowed = array( 'core/get-site-info', 'core/get-user-info', 'core/get-environment-info' );
+		$allowed = array( 'core/get-site-info', 'core/get-user-info', 'core/get-environment-info', 'core/settings-get', 'core/users-query', 'core/content-query' );
 		if ( ! in_array( $ability_name, $allowed, true ) ) {
 			return $args;
 		}
@@ -162,7 +185,7 @@ class Plugin {
 			self::CATEGORY,
 			array(
 				'label'       => __( 'WordPress Core MCP', 'wp-core-mcp-ability' ),
-				'description' => __( 'Abilities for standard WordPress core operations: site options, posts, taxonomies, comments and users. Wave 1 of a multi-wave bridge.', 'wp-core-mcp-ability' ),
+				'description' => __( 'Abilities for WordPress core: content, users, appearance, settings and site maintenance.', 'wp-core-mcp-ability' ),
 			)
 		);
 	}
@@ -173,6 +196,7 @@ class Plugin {
 		}
 		Options::register();
 		Posts::register();
+		PostFields::register();
 		Terms::register();
 		Comments::register();
 		Users::register();
@@ -180,6 +204,9 @@ class Plugin {
 		Widgets::register();
 		Media::register();
 		System::register();
+		Code::register();
+		Meta::register();
+		Appearance::register();
 	}
 
 	// ---------------------------------------------------------------------
