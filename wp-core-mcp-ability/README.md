@@ -8,7 +8,9 @@
 **Current version: 1.3.13** (59 abilities) — [Download zip](https://github.com/bucagdas/wp-mcp-bridges/releases/download/wp-core-mcp-ability-v1.3.13/wp-core-mcp-ability.zip) · [Changelog](https://github.com/bucagdas/wp-mcp-bridges/releases/tag/wp-core-mcp-ability-v1.3.13)
 <!-- VERSION-LINE:END -->
 
-A WordPress plugin that exposes standard WordPress core management to AI agents as **MCP tools**, built on the [WordPress Abilities API](https://developer.wordpress.org/apis/abilities-api/). It registers abilities across options, posts (including revisions and a surgical find/replace patch verb), taxonomies/terms, comments, users, menus, block widgets, media, plugin/theme status, Site Health, cron and rewrite rules — and marks them public so the [WordPress MCP Adapter](https://github.com/WordPress/mcp-adapter) surfaces them to AI clients such as Claude. It also flips on WordPress's own native `core/*` abilities, which ship without MCP visibility by default.
+A WordPress plugin that exposes standard WordPress core management to AI agents as **MCP tools**, built on the [WordPress Abilities API](https://developer.wordpress.org/apis/abilities-api/). It registers abilities across options, posts (including revisions and a surgical find/replace patch verb), taxonomies/terms, comments, users, user and term meta, menus, block widgets, media, Customizer settings, plugin/theme status and updates, caches, Site Health, cron and rewrite rules — and marks them public so the [WordPress MCP Adapter](https://github.com/WordPress/mcp-adapter) surfaces them to AI clients such as Claude. It also flips on WordPress's own native `core/*` abilities, which ship without MCP visibility by default.
+
+Plugin and theme installs, activation, updates and deletion are available too, but only on sites that opt in through `wp-config.php` — see [Plugin and theme management](#plugin-and-theme-management).
 
 The abilities also register on the core Abilities REST API (`/wp-json/wp-abilities/v1/`), so you can call them over plain HTTP with an application password.
 
@@ -99,21 +101,37 @@ curl -u 'USER:APP_PASSWORD' \
 
 | Group | Abilities |
 | --- | --- |
-| Native `core/*` exposure | `get-site-info`, `get-user-info`, `get-environment-info` (WordPress's own abilities, just flagged for MCP visibility). |
-| Options | `get-option` / `list-options` / `update-option` — whitelist-only, never the full options table. |
-| Posts | `list-posts` / `get-post` / `create-post` / `update-post` / `delete-post` / `get-post-meta` / `update-post-meta` / `patch-post` — surgical literal or regex find/replace with hash-based integrity verification and an optimistic per-post write lock. |
+| Native `core/*` exposure | `get-site-info`, `get-user-info`, `get-environment-info`, and on WordPress 7.2 `settings-get`, `users-query`, `content-query` (WordPress's own abilities, just flagged for MCP visibility). |
+| Options | `get-option` / `list-options` / `update-option` — whitelist-only (site identity, reading, writing, discussion, media and permalink settings), never the full options table. |
+| Posts | `list-posts` / `get-post` / `create-post` / `update-post` / `delete-post` / `untrash-post` / `get-post-meta` / `update-post-meta` / `list-post-types` / `patch-post` — surgical literal or regex find/replace with hash-based integrity verification and an optimistic per-post write lock. Create and update also set slug, author, menu order, comment and ping status, sticky, featured image and terms; `list-posts` filters by author or term and sorts. |
 | Revisions | `list-revisions` / `get-revision` / `restore-revision`. |
-| Taxonomies & terms | `list-taxonomies` / `list-terms` / `get-term` / `create-term` / `update-term` / `delete-term` — works with any public taxonomy. |
-| Comments | `list-comments` / `get-comment` / `create-comment` / `update-comment-status` / `delete-comment`. |
-| Users | `list-users` / `get-user` / `create-user` / `update-user` / `update-user-role` / `delete-user`. Password hashes are never read or returned. |
+| Taxonomies & terms | `list-taxonomies` / `list-terms` / `get-term` / `create-term` / `update-term` / `delete-term` / `get-term-meta` / `update-term-meta` — works with any public taxonomy. |
+| Comments | `list-comments` / `get-comment` / `create-comment` (with `parent` for replies) / `update-comment` / `update-comment-status` / `delete-comment`. |
+| Users | `list-users` / `get-user` / `create-user` / `update-user` / `update-user-role` / `delete-user` / `get-user-meta` / `update-user-meta`. Password hashes are never read or returned; role, capability, session and credential meta keys are refused. |
 | Menus | `list-menus` / `get-menu` / `create-menu` / `delete-menu` / `add-menu-item` / `update-menu-item` / `delete-menu-item` / `assign-menu-location`. |
 | Widgets | `list-sidebars` / `get-sidebar-widgets` / `add-block-widget` / `update-block-widget` / `delete-block-widget` / `list-legacy-widgets` (read-only inventory). |
 | Media | `list-media` / `get-media-details` / `upload-media` (base64 only, MIME-sniffed, 5MB cap). |
-| Plugins & themes | `list-plugins` / `get-plugin` / `list-themes` / `get-active-theme` — read-only, never installs/activates/switches anything. |
+| Plugins & themes | `list-plugins` / `get-plugin` / `list-themes` / `get-active-theme` / `check-updates` (available core, plugin, theme and translation updates) — read-only. |
+| Plugin & theme management | `install-plugin` / `activate-plugin` / `deactivate-plugin` / `update-plugin` / `delete-plugin` / `install-theme` / `activate-theme` / `update-theme` / `delete-theme` / `update-translations` — only registered behind the `wp-config.php` switch below. |
+| Customizer & blocks | `list-customizer-settings` / `update-customizer-settings` (theme mods, theme options, site identity, Additional CSS; saved through the Customizer's own publish path, with `dry_run`) / `list-block-types`. |
 | Site Health | `get-site-health-summary` / `get-site-health-info`. |
-| Cron & rewrite | `list-cron-events` / `create-cron-event` / `delete-cron-event` / `trigger-cron-event` / `flush-rewrite-rules`. |
+| Cron, rewrite & caches | `list-cron-events` / `create-cron-event` / `delete-cron-event` / `trigger-cron-event` / `flush-rewrite-rules` / `flush-cache` (expired transients, or the whole object cache with `confirm`). |
 
 All writes read the value back after writing and return `{old, new}`. Destructive verbs require `confirm: true`.
+
+That is 71 abilities on every site, plus the 10 management abilities on sites that turn on the switch.
+
+Left out on purpose: WordPress core updates and file or `wp-config.php` editing (one failure can take down the site and the channel the agent uses), media sideload from a URL (the server would fetch any address an agent gives it), and personal-data export or erasure requests (they email third parties).
+
+### Plugin and theme management
+
+The ten management abilities are not registered at all unless `wp-config.php` contains:
+
+```php
+define( 'WP_CORE_MCP_ENABLE_CODE_WRITES', true );
+```
+
+With the switch on, every call still needs `confirm: true` and the matching WordPress capability (`install_plugins`, `activate_plugin`, `update_themes` and so on). Installs take a wordpress.org slug, never a URL, and go through WordPress's own upgrader. This bridge and the MCP Adapter cannot be deactivated or deleted through MCP, active plugins and the active theme (or its parent) cannot be deleted, and plugin or theme folders that are symbolic links are never deleted. `check-updates` reports whether the switch is on.
 
 ## Tested versions
 

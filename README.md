@@ -52,9 +52,9 @@ Each bridge:
 
 | Plugin | Target | Abilities | Requires |
 | --- | --- | --- | --- |
-| [`wp-core-mcp-ability`](wp-core-mcp-ability/) | WordPress core itself | 59 | WordPress only |
-| [`wc-mcp-ability`](wc-mcp-ability/) | WooCommerce | 30 | WooCommerce |
-| [`generatepress-mcp-ability`](generatepress-mcp-ability/) | GeneratePress / GP Premium / GenerateBlocks (Pro) | 40 | Any subset of the above |
+| [`wp-core-mcp-ability`](wp-core-mcp-ability/) | WordPress core itself | 71 (+10 behind a wp-config switch) | WordPress only |
+| [`wc-mcp-ability`](wc-mcp-ability/) | WooCommerce | 35 | WooCommerce |
+| [`generatepress-mcp-ability`](generatepress-mcp-ability/) | GeneratePress / GP Premium / GenerateBlocks (Pro) | 49 | Any subset of the above |
 | [`rank-math-mcp-ability`](rank-math-mcp-ability/) | Rank Math SEO | 24 | Rank Math SEO |
 | [`contact-form-7-mcp-ability`](contact-form-7-mcp-ability/) | Contact Form 7 | 19 | Contact Form 7 |
 | [`translatepress-mcp-ability`](translatepress-mcp-ability/) | TranslatePress | 10 | TranslatePress - Multilingual |
